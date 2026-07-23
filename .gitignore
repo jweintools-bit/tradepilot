@@ -1,0 +1,8 @@
+venv/
+build/
+dist/
+release/
+*.spec
+__pycache__/
+*.pyc
+TRADEPILOT_HANDOFF.md
