@@ -8,6 +8,10 @@
 
 Текущая версия: **v1.2.0** (константа `APP_VERSION` в `tradepilot.py`).
 
+![TradePilot — Pro-режим, три колонки](screenshot.png)
+
+![TradePilot поверх графика MT5](screenshot_chart.png)
+
 ---
 
 ## Возможности
