@@ -94,7 +94,7 @@ TR = {
                       "спред — график MT5 показывает bid, а SL/TP SELL "
                       "срабатывают по ask. Авто-SL не корректируется. "
                       "BUY не корректируется (его SL/TP и так по bid).",
-    "res_spread_adj": "поправка на спред (SELL): SL/TP +{adj}",
+    "res_spread_adj": "поправка на спред (SELL): {what} +{adj}",
     "res_commission": "комиссия {c}/лот — учтена в лоте и риске",
     "tip_calc": "Пересчитать план по текущим ценам. Ничего не отправляет.",
     "tip_sell": "Продать по bid. Подтверждение — только если нет SL/TP или есть предупреждения.",
@@ -209,7 +209,7 @@ hedging-счетах (уточните тип счёта у брокера).</p>
                       "current spread — the MT5 chart shows bid, while SELL "
                       "SL/TP trigger at ask. Auto-SL is not adjusted. "
                       "BUY is not adjusted (its SL/TP trigger at bid).",
-    "res_spread_adj": "spread adjust (SELL): SL/TP +{adj}",
+    "res_spread_adj": "spread adjust (SELL): {what} +{adj}",
     "res_commission": "commission {c}/lot — included in lot and risk",
     "tip_calc": "Recalculate the plan at current prices. Sends nothing.",
     "tip_sell": "Sell at bid. Confirmation only when SL/TP missing or warnings present.",
@@ -433,6 +433,14 @@ class TradeColumn(QWidget):
         root.addLayout(tp_grid)
 
         self.spread_adj_chk = QCheckBox()
+        # состояние помнится в ini (пишет программа, как lang):
+        # сперва ставим из конфига, ПОТОМ подключаем сохранение
+        self.spread_adj_chk.setChecked(
+            self.app.cfg.get("ui", "spread_adjust",
+                             fallback="false").lower() == "true")
+        self.spread_adj_chk.toggled.connect(
+            lambda v: self.app._save_ini(
+                "ui", "spread_adjust", "true" if v else "false"))
         root.addWidget(self.spread_adj_chk)
 
         self.calc_btn = QPushButton()
@@ -662,19 +670,21 @@ class TradeColumn(QWidget):
             self._gather_sl_auto = True
         # Поправка на спред (чекбокс): SELL — ручные SL/TP вверх на спред.
         # График MT5 = bid, SL/TP SELL срабатывают по ask. Авто-SL не трогаем.
-        self._gather_spread_adj = None
+        self._gather_spread_adj = None  # (adj, "SL"|"TP"|"SL/TP") | None
         if direction == "SELL" and self.spread_adj_chk.isChecked():
             adj = self._ask - self._bid
-            applied = False
+            sl_shifted = tp_shifted = False
             if adj > 0:
                 if sl is not None and not self._gather_sl_auto:
                     sl = sl + adj
-                    applied = True
+                    sl_shifted = True
                 if tps:
                     tps = [tp + adj for tp in tps]
-                    applied = True
-            if applied:
-                self._gather_spread_adj = adj
+                    tp_shifted = True
+            if sl_shifted or tp_shifted:
+                what = "SL/TP" if (sl_shifted and tp_shifted) \
+                    else ("SL" if sl_shifted else "TP")
+                self._gather_spread_adj = (adj, what)
         if manual_vol is not None and sl is not None:
             plan = core.build_panel_plan(
                 direction=direction, snap=self.snap,
@@ -788,7 +798,8 @@ class TradeColumn(QWidget):
         if res.risk_effective is not None and self._commission:
             lines.append(tr("res_commission", c=self._commission))
         if sell_ok and self._gather_spread_adj:
-            lines.append(tr("res_spread_adj", adj=self._gather_spread_adj))
+            adj, what = self._gather_spread_adj
+            lines.append(tr("res_spread_adj", adj=adj, what=what))
         for w in res.warnings:
             lines.append(f"⚠ {self.app.warn_text(w)}")
         self.result.setPlainText("\n".join(lines))
@@ -828,8 +839,8 @@ class TradeColumn(QWidget):
         if res.risk_effective is not None and self._commission:
             lines.append(app.tr("res_commission", c=self._commission))
         if direction == "SELL" and self._gather_spread_adj:
-            lines.append(app.tr("res_spread_adj",
-                                adj=self._gather_spread_adj))
+            adj, what = self._gather_spread_adj
+            lines.append(app.tr("res_spread_adj", adj=adj, what=what))
         for w in res.warnings:
             lines.append(f"⚠ {app.warn_text(w)}")
         if need_confirm:
