@@ -21,8 +21,10 @@ Warn = (code: str, params: dict). PanelReject.reason — код, .params — д�
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from decimal import Decimal, ROUND_DOWN, ROUND_UP
+from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_UP
 from typing import Dict, List, Optional, Tuple
+
+CORE_REVISION = "1.3.0"  # сверяется UI-слоем при старте (рассинхрон файлов)
 
 Warn = Tuple[str, Dict]  # (код, параметры) — текст собирает UI
 
@@ -60,6 +62,9 @@ class PanelPlan:
     subs: List[SubOrder]
     loss_per_lot: Optional[Decimal]
     risk_effective: Optional[Decimal]  # None если SL нет (риск не ограничен)
+    profit_effective: Optional[Decimal] = None  # чистый профит всех TP (− комиссия)
+    rr: Optional[Decimal] = None       # средневзвеш. RR (профит/риск), None без SL/TP
+    rr_max: Optional[Decimal] = None   # RR по САМОМУ ДАЛЬНЕМУ TP (только если TP > 1)
     warnings: List[Warn] = field(default_factory=list)
 
 
@@ -71,6 +76,52 @@ class PanelReject:
 
 def _round_step(value: Decimal, step: Decimal) -> Decimal:
     return (value / step).quantize(Decimal("1"), rounding=ROUND_DOWN) * step
+
+
+def trim_num(d: Decimal) -> Decimal:
+    """Число без хвостовых нулей: 3.00 → 3, 0.320 → 0.32.
+    Через format(...,'f'), чтобы normalize не дал экспоненту (300 → 3E+2)."""
+    return Decimal(format(d.normalize(), "f"))
+
+
+def trim_money(d: Decimal) -> Decimal:
+    """Квантование денег к 0.01; ровные значения без хвоста: 47.00 → 47."""
+    q = d.quantize(Decimal("0.01"))
+    return q.quantize(Decimal("1")) if q == q.to_integral_value() else q
+
+
+def profit_and_rr(*, entry_price: Decimal, subs: List[SubOrder],
+                  snap: SymbolSnap, risk_effective: Optional[Decimal],
+                  commission_per_lot: Optional[Decimal] = None):
+    """(profit, rr, rr_max) плана. Профит — сумма по всем TP-sub'ам от их
+    объёмов и дистанций (средневзвешенно), минус комиссия за весь объём
+    (комиссия — фикс-расход круга; в риск она уже вложена в build_panel_plan,
+    поэтому каждый исход несёт полный круг). rr_max — как если бы весь
+    объём вышел по самому ДАЛЬНЕМУ от входа TP, независимо от порядка
+    ввода (есть смысл только при TP > 1).
+    Нет TP или нет риска (нет SL) → (None, None, None)."""
+    tp_subs = [s for s in subs if s.tp is not None]
+    if not tp_subs or risk_effective is None or risk_effective <= 0:
+        return (None, None, None)
+    per_price = snap.tick_value / snap.tick_size  # валюта на 1.0 цены на 1 лот
+    total = sum((s.volume for s in subs), Decimal("0"))
+    comm = (commission_per_lot * total) \
+        if (commission_per_lot is not None and commission_per_lot > 0) \
+        else Decimal("0")
+    gross = sum((s.volume * abs(s.tp - entry_price) * per_price
+                 for s in tp_subs), Decimal("0"))
+    def _rr_q(x: Decimal) -> Decimal:
+        """Квантование RR к 0.1; ровные значения без хвоста: 4.0 → 4."""
+        q = x.quantize(Decimal("0.1"))
+        return q.quantize(Decimal("1")) if q == q.to_integral_value() else q
+
+    profit = trim_money(gross - comm)
+    rr = _rr_q(profit / risk_effective)
+    rr_max = None
+    if len(tp_subs) > 1:
+        far = max(abs(s.tp - entry_price) for s in tp_subs)
+        rr_max = _rr_q((total * far * per_price - comm) / risk_effective)
+    return (profit, rr, rr_max)
 
 
 def infer_pending_kind(direction: str, entry: Decimal,
@@ -93,6 +144,8 @@ def build_panel_plan(
     tps: Optional[List[Decimal]] = None,   # 0..5 тейков
     manual_volume: Optional[Decimal] = None,  # обязателен, если sl=None
     entry_warn_pct: Optional[Decimal] = None,  # warning, если entry дальше N% от рынка
+    levels_warn_pct: Optional[Decimal] = None,  # warning, если SL/TP дальше N% от входа
+    min_rr: Optional[Decimal] = None,  # warning, если RR плана ниже порога
     commission_per_lot: Optional[Decimal] = None,  # валюта счёта на 1.0 лот
                                                    # в обе стороны; None/0 = нет
 ) -> PanelPlan | PanelReject:
@@ -154,6 +207,23 @@ def build_panel_plan(
             return PanelReject("tp_wrong_side", {
                 "direction": direction, "tp": tp, "entry": entry_used})
 
+    # Защита от опечаток в SL/TP (потерянная точка: 4049550 вместо
+    # 4049.550): отклонение от ВХОДА больше порога → warning, не блок
+    # (warning включает окно подтверждения). Порог свой (levels_warn_pct):
+    # тейк может быть далеко намеренно, поэтому он мягче entry_warn_pct.
+    if levels_warn_pct is not None and levels_warn_pct > 0:
+        def _dev_pct(p: Decimal) -> Decimal:
+            return (abs(p - entry_used) / entry_used * Decimal("100")
+                    ).quantize(Decimal("0.1"))
+        if sl is not None and _dev_pct(sl) > levels_warn_pct:
+            warnings.append(("sl_far_from_entry", {
+                "sl": sl, "pct": _dev_pct(sl), "limit": levels_warn_pct}))
+        for tp in tps:
+            if _dev_pct(tp) > levels_warn_pct:
+                warnings.append(("tp_far_from_entry", {
+                    "tp": tp, "pct": _dev_pct(tp),
+                    "limit": levels_warn_pct}))
+
     # min-stop брокера (информируем, не блокируем)
     if sl is not None and snap.stops_level_points > 0:
         min_dist = snap.tick_size * snap.stops_level_points
@@ -204,17 +274,28 @@ def build_panel_plan(
         if per_sub < snap.volume_min:
             return PanelReject("volume_too_small", {
                 "vol": per_sub, "min": snap.volume_min})
-    remainder = total - per_sub * n
+    # Остаток от округления — round-robin: по одному шагу лота первым
+    # sub'ам (максимально ровное деление; ближние цели чуть в приоритете,
+    # но без свала всего остатка в TP1).
+    remainder_steps = int(((total - per_sub * n) / snap.volume_step)
+                          .quantize(Decimal("1"), rounding=ROUND_DOWN))
     for i in range(n):
-        vol = per_sub + (remainder if i == 0 else Decimal("0"))
+        vol = per_sub + (snap.volume_step if i < remainder_steps
+                         else Decimal("0"))
         tp = tps[i] if i < len(tps) else None
         subs.append(SubOrder(volume=vol, tp=tp))
     if not tps:
         warnings.append(("no_tp", {}))
 
     total_actual = sum((s.volume for s in subs), Decimal("0"))
-    risk_eff = (loss_per_lot * total_actual).quantize(Decimal("0.01")) \
+    risk_eff = trim_money(loss_per_lot * total_actual) \
         if loss_per_lot is not None else None
+
+    profit_eff, rr, rr_max = profit_and_rr(
+        entry_price=entry_used, subs=subs, snap=snap,
+        risk_effective=risk_eff, commission_per_lot=commission_per_lot)
+    if rr is not None and min_rr is not None and min_rr > 0 and rr < min_rr:
+        warnings.append(("low_rr", {"rr": rr, "min": min_rr}))
 
     return PanelPlan(
         direction=direction,
@@ -227,6 +308,9 @@ def build_panel_plan(
         subs=subs,
         loss_per_lot=loss_per_lot,
         risk_effective=risk_eff,
+        profit_effective=profit_eff,
+        rr=rr,
+        rr_max=rr_max,
         warnings=warnings,
     )
 
@@ -312,3 +396,55 @@ def pick_filling_mode(filling_bitmask: int, *, for_market: bool) -> int:
     if filling_bitmask & SYMBOL_FILLING_IOC:
         return ORDER_FILLING_IOC
     return ORDER_FILLING_RETURN
+
+
+# ─── Риск: доллары или проценты ──────────────────────────────────────────────
+
+def parse_risk(text: str):
+    """Разбор поля «Риск»: '30' → ("usd", 30); '1%'/'1,5 %' → ("pct", 1.5).
+
+    Пустая строка или мусор → None (решает вызывающий). Запятая = точка."""
+    t = text.strip().replace(",", ".")
+    if not t:
+        return None
+    kind = "usd"
+    if t.endswith("%"):
+        kind = "pct"
+        t = t[:-1].strip()
+    try:
+        v = Decimal(t)
+    except InvalidOperation:
+        return None
+    return (kind, v)
+
+
+# ─── Шаг цены с клавиатуры (↑/↓, +/−) ────────────────────────────────────────
+
+def step_price(text: str, direction: int,
+               tick: "Decimal | None" = None) -> "str | None":
+    """Изменить цену на «последнюю введённую цифру».
+
+    '4040' ±1 → '4041'; '4040.01' → шаг 0.01; '4040,5' → шаг 0.1 (запятая
+    в результате сохраняется). Шаг не мельче tick (если задан). Пустое
+    поле, мусор или уход в ≤0 → None (ничего не менять)."""
+    t = text.strip()
+    if not t:
+        return None
+    comma = "," in t
+    norm = t.replace(",", ".")
+    try:
+        val = Decimal(norm)
+    except InvalidOperation:
+        return None
+    if "." in norm:
+        places = len(norm.split(".", 1)[1])
+        step = Decimal(1).scaleb(-places)
+    else:
+        step = Decimal(1)
+    if tick is not None and tick > 0 and step < tick:
+        step = tick
+    new = val + (step if direction > 0 else -step)
+    if new <= 0:
+        return None
+    s = format(new, "f")
+    return s.replace(".", ",") if comma else s

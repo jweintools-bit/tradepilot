@@ -91,11 +91,27 @@ def test_tp_split():
         f += _ok(f"3 sub (получ {len(r.subs)})", len(r.subs) == 3)
         f += _ok("сумма sub == total",
                  sum(s.volume for s in r.subs) == r.total_volume)
-        f += _ok("остаток в первом sub: 0.04+0.03+0.03",
+        f += _ok("остаток round-robin: 0.04+0.03+0.03",
                  [s.volume for s in r.subs] ==
                  [D("0.04"), D("0.03"), D("0.03")])
         f += _ok("TP по порядку",
                  [s.tp for s in r.subs] == [D("4700"), D("4705"), D("4710")])
+    # остаток 2 шага на 5 TP: 0.17 → 0.04,0.04,0.03,0.03,0.03 (не 0.05 в TP1)
+    r = _plan(risk_usd=D("51"), sl=D("4692.30"),
+              tps=[D("4700"), D("4705"), D("4710"), D("4715"), D("4720")])
+    if isinstance(r, PanelPlan):
+        f += _ok(f"0.17 на 5 TP round-robin (получ "
+                 f"{[str(s.volume) for s in r.subs]})",
+                 [s.volume for s in r.subs] ==
+                 [D("0.04"), D("0.04"), D("0.03"), D("0.03"), D("0.03")])
+    # остаток 3 шага на 4 TP: 0.07 → 0.02,0.02,0.02,0.01
+    r = _plan(risk_usd=D("21"), sl=D("4692.30"),
+              tps=[D("4700"), D("4705"), D("4710"), D("4715")])
+    if isinstance(r, PanelPlan):
+        f += _ok(f"0.07 на 4 TP round-robin (получ "
+                 f"{[str(s.volume) for s in r.subs]})",
+                 [s.volume for s in r.subs] ==
+                 [D("0.02"), D("0.02"), D("0.02"), D("0.01")])
     # объёма не хватает на все TP: total 0.02, 5 TP → 2 sub
     r = _plan(risk_usd=D("6"), sl=D("4692.30"),
               tps=[D("4700"), D("4705"), D("4710"), D("4715"), D("4720")])
@@ -293,6 +309,142 @@ def test_commission():
     return f
 
 
+def test_parse_risk():
+    print("\n— parse_risk: $ или %% —")
+    from tradepilot_core import parse_risk as P
+    f = 0
+    f += _ok("'30' → usd 30", P("30") == ("usd", D("30")))
+    f += _ok("'1%' → pct 1", P("1%") == ("pct", D("1")))
+    f += _ok("'1,5 %' → pct 1.5 (запятая, пробел)",
+             P("1,5 %") == ("pct", D("1.5")))
+    f += _ok("'0.25%' → pct 0.25", P("0.25%") == ("pct", D("0.25")))
+    f += _ok("пусто → None", P("") is None and P("   ") is None)
+    f += _ok("мусор → None", P("abc") is None and P("%") is None)
+    return f
+
+
+def test_step_price():
+    print("\n— step_price: шаг = последняя цифра —")
+    from tradepilot_core import step_price as S
+    f = 0
+    f += _ok("'4040' +1 → '4041'", S("4040", 1) == "4041")
+    f += _ok("'4040' -1 → '4039'", S("4040", -1) == "4039")
+    f += _ok("'4040.01' + → '4040.02'", S("4040.01", 1) == "4040.02")
+    f += _ok("'4040.5' - → '4040.4'", S("4040.5", -1) == "4040.4")
+    f += _ok("запятая сохраняется: '4040,5' + → '4040,6'",
+             S("4040,5", 1) == "4040,6")
+    f += _ok("'4040.00' + → '4040.01' (нули = точность)",
+             S("4040.00", 1) == "4040.01")
+    f += _ok("шаг не мельче тика: '4040.001' + (тик 0.01) → '4040.011'",
+             S("4040.001", 1, D("0.01")) == "4040.011")
+    f += _ok("уход в ≤0: '1' -1 → None", S("1", -1) is None)
+    f += _ok("пусто → None", S("", 1) is None)
+    f += _ok("мусор → None", S("abc", 1) is None)
+    return f
+
+
+def test_sl_tp_far_warning():
+    print("\n— warning: SL/TP далеко от входа (опечатки) —")
+    f = 0
+    # TP 4049550 (потеряна точка) при входе ~4695 → отклонение огромно
+    r = _plan(sl=D("4692.30"), tps=[D("4049550")], levels_warn_pct=D("25"))
+    f += _ok("план построен (warning, не блок)", isinstance(r, PanelPlan))
+    if isinstance(r, PanelPlan):
+        f += _ok("warning tp_far_from_entry",
+                 any(w[0] == "tp_far_from_entry" for w in r.warnings))
+    # SL с потерянной цифрой (469.23 вместо 4692.3), риск большой,
+    # чтобы объём прошёл минимум
+    r = _plan(risk_usd=D("100000"), sl=D("469.23"), tps=[D("4700")],
+              levels_warn_pct=D("25"))
+    if isinstance(r, PanelPlan):
+        f += _ok("warning sl_far_from_entry",
+                 any(w[0] == "sl_far_from_entry" for w in r.warnings))
+    # нормальные уровни — без предупреждений этого типа
+    r = _plan(sl=D("4692.30"), tps=[D("4700")], levels_warn_pct=D("25"))
+    if isinstance(r, PanelPlan):
+        f += _ok("близкие SL/TP — без warning",
+                 not any(w[0] in ("sl_far_from_entry", "tp_far_from_entry")
+                         for w in r.warnings))
+    # TP на 11% (намеренная цель) при пороге 25 — тихо
+    r = _plan(sl=D("4692.30"), tps=[D("5210")], levels_warn_pct=D("25"))
+    if isinstance(r, PanelPlan):
+        f += _ok("TP на 11%% при пороге 25%% — без warning",
+                 not any(w[0] == "tp_far_from_entry" for w in r.warnings))
+    # порог не задан → проверка выключена
+    r = _plan(sl=D("4692.30"), tps=[D("4049550")])
+    if isinstance(r, PanelPlan):
+        f += _ok("без levels_warn_pct — выключено",
+                 not any(w[0] == "tp_far_from_entry" for w in r.warnings))
+    return f
+
+
+def test_trim_num():
+    print("\n— trim_num: хвостовые нули —")
+    from tradepilot_core import trim_num as T
+    f = 0
+    f += _ok("3.00 → '3'", str(T(D("3.00"))) == "3")
+    f += _ok("0.320 → '0.32'", str(T(D("0.320"))) == "0.32")
+    f += _ok("300 → '300' (без экспоненты)", str(T(D("300"))) == "300")
+    f += _ok("0.00078 не тронут", str(T(D("0.00078"))) == "0.00078")
+    return f
+
+
+def test_rr():
+    print("\n— RR и профит («теряю/беру») —")
+    from tradepilot_core import profit_and_rr
+    f = 0
+    # 1 TP: вход 4695.30, TP 4700 (дист 4.70), лот 0.10, риск 30
+    r = _plan(sl=D("4692.30"), tps=[D("4700")])
+    if isinstance(r, PanelPlan):
+        f += _ok(f"профит 47 без .00 (получ '{r.profit_effective}')",
+                 str(r.profit_effective) == "47")
+        f += _ok(f"риск 30 без .00 (получ '{r.risk_effective}')",
+                 str(r.risk_effective) == "30")
+        f += _ok(f"RR 1.6 (получ {r.rr})", r.rr == D("1.6"))
+        f += _ok("rr_max None при одном TP", r.rr_max is None)
+    # 3 TP: средневзвешенный vs последний
+    r = _plan(sl=D("4692.30"), tps=[D("4700"), D("4705"), D("4710")])
+    if isinstance(r, PanelPlan):
+        f += _ok(f"профит 92.00 (получ {r.profit_effective})",
+                 r.profit_effective == D("92.00"))
+        f += _ok(f"RR средневзвеш 3.1 (получ {r.rr})", r.rr == D("3.1"))
+        f += _ok(f"RR дальнего 4.9 (получ {r.rr_max})",
+                 r.rr_max == D("4.9"))
+    # порядок ввода не важен: дальний TP (4710) введён в середине
+    r = _plan(sl=D("4692.30"), tps=[D("4705"), D("4710"), D("4700")])
+    if isinstance(r, PanelPlan):
+        f += _ok(f"rr_max по дальнему при любом порядке (получ {r.rr_max})",
+                 r.rr_max == D("4.9"))
+    # комиссия симметрично: риск 27.63, профит 0.09×470−0.63=41.67
+    r = _plan(sl=D("4692.30"), tps=[D("4700")], commission_per_lot=D("7"))
+    if isinstance(r, PanelPlan):
+        f += _ok(f"профит с комиссией 41.67 (получ {r.profit_effective})",
+                 r.profit_effective == D("41.67"))
+        f += _ok(f"RR чистый 1.5 (получ {r.rr})", r.rr == D("1.5"))
+    # ровный RR — без «.0»: дист профита 6.00 → 60/30 = 2
+    r = _plan(sl=D("4692.30"), tps=[D("4701.30")])
+    if isinstance(r, PanelPlan):
+        f += _ok(f"ровный RR без хвоста: '2' (получ '{r.rr}')",
+                 str(r.rr) == "2")
+    # без TP → None; без SL → None
+    r = _plan(sl=D("4692.30"))
+    if isinstance(r, PanelPlan):
+        f += _ok("без TP → rr None", r.rr is None)
+    r = _plan(manual_volume=D("0.05"), tps=[D("4700")])
+    if isinstance(r, PanelPlan):
+        f += _ok("без SL → rr None", r.rr is None)
+    # min_rr: warning ниже порога, тишина выше
+    r = _plan(sl=D("4692.30"), tps=[D("4700")], min_rr=D("2"))
+    if isinstance(r, PanelPlan):
+        f += _ok("RR 1.6 < порога 2 → warning low_rr",
+                 any(w[0] == "low_rr" for w in r.warnings))
+    r = _plan(sl=D("4692.30"), tps=[D("4700")], min_rr=D("1"))
+    if isinstance(r, PanelPlan):
+        f += _ok("RR 1.6 ≥ порога 1 → без warning",
+                 not any(w[0] == "low_rr" for w in r.warnings))
+    return f
+
+
 def main() -> int:
     print("=" * 70)
     print("  TEST: tradepilot_core (TradePilot)")
@@ -301,8 +453,10 @@ def main() -> int:
     for t in (test_lot_formula, test_rounding_clamp, test_tp_split,
               test_no_sl_manual_volume, test_side_validation,
               test_pending_inference, test_stops_level_warning,
-              test_entry_far_warning, test_resolve_default_sl,
-              test_atr_distance, test_commission,
+              test_entry_far_warning, test_sl_tp_far_warning,
+              test_resolve_default_sl,
+              test_atr_distance, test_commission, test_parse_risk,
+              test_step_price, test_rr, test_trim_num,
               test_filling_mode):
         failed += t()
     print("\n" + "=" * 70)

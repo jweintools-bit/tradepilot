@@ -35,7 +35,8 @@ from PySide6.QtWidgets import (
 
 import tradepilot_core as core
 
-APP_VERSION = "1.2.0"  # ЕДИНСТВЕННОЕ место версии; build_release.py читает отсюда
+APP_VERSION = "1.3.0"
+REQUIRED_CORE = "1.3.0"  # ревизия tradepilot_core, с которой собран этот UI  # ЕДИНСТВЕННОЕ место версии; build_release.py читает отсюда
 MAX_COLUMNS = 4
 DONATE_CLOUDTIPS = "https://pay.cloudtips.ru/p/0020c36e"
 DONATE_PAYPAL = "https://paypal.me/jowi76"
@@ -56,7 +57,7 @@ INI_PATH = _base / "tradepilot.ini"
 
 TR = {
 "ru": {
-    "lbl_risk": "Риск $", "lbl_entry": "Вход", "lbl_sl": "SL",
+    "lbl_risk": "Риск", "lbl_entry": "Вход", "lbl_sl": "SL",
     "lbl_lot": "Лот", "lbl_tp": "TP",
     "ph_market": "рынок", "ph_none": "нет", "ph_auto": "авто", "ph_dash": "—",
     "btn_calc": "Расчёт", "btn_info": "Инфо",
@@ -75,8 +76,11 @@ TR = {
     "demo_send": "MT5 не подключён",
     "tip_symbol": "Поиск по всем символам брокера (печатай для фильтра). "
                   "Market Watch не обязателен.",
-    "tip_risk": "Риск на сделку в валюте счёта. Лот = риск / убыток на лот "
-                "при данной SL-дистанции.",
+    "tip_risk": "Риск на сделку (рекомендация 0.3–2% депозита): число = валюта "
+                "счёта ($30), число с % = "
+                "процент от баланса (1% — баланс берётся живой при каждом "
+                "Расчёте). Лот = риск / убыток на лот при данной "
+                "SL-дистанции.",
     "tip_entry": "Пусто = вход по рынку по текущей цене. Цена = отложка "
                  "(limit/stop автоматически). Вход дальше entry_warn_pct% "
                  "от рынка — предупреждение (защита от опечаток).",
@@ -86,8 +90,11 @@ TR = {
               "Расчёте, пока не отредактируешь вручную.",
     "tip_lot": "Пусто = авто от риска. Заполнен = приоритет: объём твой, "
                "риск пересчитывается от лота и SL.",
-    "tip_tp": "До 5 целей. Объём делится поровну; не хватает на все — "
-              "лишние TP отбрасываются (с предупреждением).",
+    "tip_tp": "До 5 целей. Объём делится поровну, остаток — по шагу "
+              "лота первым TP; "
+              "порядок полей = ваш приоритет (по близости не "
+              "сортируется). Не хватает объёма на все — лишние "
+              "отбрасываются (с предупреждением).",
     "chk_spread_adj": "Поправка на спред",
     "tip_spread_adj": "Автокоррекция значений на размер спреда. SELL: "
                       "введённые вручную SL и TP сдвигаются вверх на текущий "
@@ -96,6 +103,23 @@ TR = {
                       "BUY не корректируется (его SL/TP и так по bid).",
     "res_spread_adj": "поправка на спред (SELL): {what} +{adj}",
     "res_commission": "комиссия {c}/лот — учтена в лоте и риске",
+    "res_risk_pct": "риск {pct}% от баланса {bal} = ${risk}",
+    "pv_lot": "Лот {lots}", "pv_risk": " → риск ${risk}",
+    "pv_risk_pct": " ({pct}% от {bal})",
+    "pv_comm": ", вкл. комиссию {c}/лот",
+    "pv_sl": "SL {sl} (−{dist}{src})",
+    "pv_src_auto": ", авто", "pv_src_atr": ", ATR",
+    "pv_tp": "TP {tps}",
+    "pv_rr": "RR 1:{rr} → профит ≈ ${profit}",
+    "pv_rr_max": "RR 1:{rr} (макс. 1:{m}) → профит ≈ ${profit}",
+    "ph_lot_auto": "авто {v}",
+    "warn_low_rr": "RR 1:{rr} ниже минимума 1:{min} — профит мал против риска",
+    "warn_high_risk":
+        "риск ${risk} = {pct}% от баланса — выше порога {limit}% "
+        "(рекомендация 0.3–2%)",
+    "rej_risk_pct_no_balance":
+        "риск в % требует баланса счёта — MT5 не подключён или "
+        "account_info недоступен",
     "tip_calc": "Пересчитать план по текущим ценам. Ничего не отправляет.",
     "tip_sell": "Продать по bid. Подтверждение — только если нет SL/TP или есть предупреждения.",
     "tip_buy": "Купить по ask. Подтверждение — только если нет SL/TP или есть предупреждения.",
@@ -109,6 +133,10 @@ TR = {
         "объёма {total} не хватает на {n} TP — использую первые {fit}",
     "warn_no_tp": "TP не заданы — позиция будет открыта без тейка",
     "warn_manual_lot": "лот задан вручную — риск от лота, не от поля «Риск $»",
+    "warn_sl_far_from_entry":
+        "SL {sl} отклонён от входа на {pct}% (порог {limit}%) — опечатка?",
+    "warn_tp_far_from_entry":
+        "TP {tp} отклонён от входа на {pct}% (порог {limit}%) — опечатка?",
     "warn_entry_far_from_market":
         "вход отклонён от рынка на {pct}% (порог {limit}%, рынок ≈ {market}) "
         "— опечатка?",
@@ -171,7 +199,7 @@ hedging-счетах (уточните тип счёта у брокера).</p>
 ответственность. Проверяйте параметры перед отправкой.</p>""",
 },
 "en": {
-    "lbl_risk": "Risk $", "lbl_entry": "Entry", "lbl_sl": "SL",
+    "lbl_risk": "Risk", "lbl_entry": "Entry", "lbl_sl": "SL",
     "lbl_lot": "Lot", "lbl_tp": "TP",
     "ph_market": "market", "ph_none": "none", "ph_auto": "auto", "ph_dash": "—",
     "btn_calc": "Calculate", "btn_info": "Info",
@@ -190,8 +218,11 @@ hedging-счетах (уточните тип счёта у брокера).</p>
     "demo_send": "MT5 not connected",
     "tip_symbol": "Search across ALL broker symbols (type to filter). "
                   "Market Watch not required.",
-    "tip_risk": "Risk per trade in account currency. Lot = risk / loss per "
-                "lot at the given SL distance.",
+    "tip_risk": "Risk per trade (recommended 0.3–2% of deposit): a number "
+                "= account currency ($30), a "
+                "number with % = percent of balance (1% — live balance is "
+                "fetched on every Calculate). Lot = risk / loss per lot at "
+                "the given SL distance.",
     "tip_entry": "Empty = market entry at current price. A price = pending "
                  "order (limit/stop automatic). Entry further than "
                  "entry_warn_pct% from market — warning (typo guard).",
@@ -201,8 +232,10 @@ hedging-счетах (уточните тип счёта у брокера).</p>
               "it manually.",
     "tip_lot": "Empty = auto from risk. Filled = takes priority: your "
                "volume, risk recomputed from lot and SL.",
-    "tip_tp": "Up to 5 targets. Volume split evenly; if not enough for all, "
-              "extra TPs are dropped (with a warning).",
+    "tip_tp": "Up to 5 targets. Volume split evenly, remainder spread "
+              "one lot-step to the first TPs; field order = your priority (no sorting by "
+              "proximity). Not enough volume for all — extra ones "
+              "are dropped (with a warning).",
     "chk_spread_adj": "Spread adjust",
     "tip_spread_adj": "Auto-correct values by the spread size. SELL: "
                       "manually entered SL and TP are shifted up by the "
@@ -211,6 +244,23 @@ hedging-счетах (уточните тип счёта у брокера).</p>
                       "BUY is not adjusted (its SL/TP trigger at bid).",
     "res_spread_adj": "spread adjust (SELL): {what} +{adj}",
     "res_commission": "commission {c}/lot — included in lot and risk",
+    "res_risk_pct": "risk {pct}% of balance {bal} = ${risk}",
+    "pv_lot": "Lot {lots}", "pv_risk": " → risk ${risk}",
+    "pv_risk_pct": " ({pct}% of {bal})",
+    "pv_comm": ", incl. commission {c}/lot",
+    "pv_sl": "SL {sl} (−{dist}{src})",
+    "pv_src_auto": ", auto", "pv_src_atr": ", ATR",
+    "pv_tp": "TP {tps}",
+    "pv_rr": "RR 1:{rr} → profit ≈ ${profit}",
+    "pv_rr_max": "RR 1:{rr} (max 1:{m}) → profit ≈ ${profit}",
+    "ph_lot_auto": "auto {v}",
+    "warn_low_rr": "RR 1:{rr} below minimum 1:{min} — profit small vs risk",
+    "warn_high_risk":
+        "risk ${risk} = {pct}% of balance — above the {limit}% threshold "
+        "(recommended 0.3–2%)",
+    "rej_risk_pct_no_balance":
+        "% risk needs the account balance — MT5 not connected or "
+        "account_info unavailable",
     "tip_calc": "Recalculate the plan at current prices. Sends nothing.",
     "tip_sell": "Sell at bid. Confirmation only when SL/TP missing or warnings present.",
     "tip_buy": "Buy at ask. Confirmation only when SL/TP missing or warnings present.",
@@ -224,6 +274,10 @@ hedging-счетах (уточните тип счёта у брокера).</p>
         "volume {total} not enough for {n} TPs — using first {fit}",
     "warn_no_tp": "no TPs — the position will be opened without a take profit",
     "warn_manual_lot": "lot set manually — risk from lot, not from Risk $",
+    "warn_sl_far_from_entry":
+        "SL {sl} deviates {pct}% from entry (threshold {limit}%) — a typo?",
+    "warn_tp_far_from_entry":
+        "TP {tp} deviates {pct}% from entry (threshold {limit}%) — a typo?",
     "warn_entry_far_from_market":
         "entry deviates {pct}% from market (threshold {limit}%, market ≈ "
         "{market}) — a typo?",
@@ -334,6 +388,29 @@ def _play_sound(kind: str) -> None:
         pass
 
 
+class PriceEdit(QLineEdit):
+    """Поле цены: ↑/↓ или +/− меняют последнюю введённую цифру
+    ('4040'→±1, '4040.01'→±0.01; не мельче тика символа). Пустое поле
+    клавиши игнорируют (пустота значащая: «рынок»/«авто»)."""
+
+    def __init__(self, tick_provider=None) -> None:
+        super().__init__()
+        self._tick_provider = tick_provider
+
+    def keyPressEvent(self, ev) -> None:
+        k = ev.key()
+        if k in (Qt.Key_Up, Qt.Key_Plus, Qt.Key_Down, Qt.Key_Minus):
+            d = 1 if k in (Qt.Key_Up, Qt.Key_Plus) else -1
+            tick = self._tick_provider() if self._tick_provider else None
+            new = core.step_price(self.text(), d, tick)
+            if new is not None:
+                self.setText(new)
+                self.setCursorPosition(len(new))
+            ev.accept()
+            return
+        super().keyPressEvent(ev)
+
+
 def _dec(text: str) -> Optional[Decimal]:
     t = text.strip().replace(",", ".")
     if not t:
@@ -393,9 +470,11 @@ class TradeColumn(QWidget):
             self.app.cfg.get("ui", "risk_usd", fallback="30"))
         grid.addWidget(self.risk_edit, 0, 1)
         self.lbl_entry = QLabel(); grid.addWidget(self.lbl_entry, 0, 2)
-        self.entry_edit = QLineEdit(); grid.addWidget(self.entry_edit, 0, 3)
+        self.entry_edit = PriceEdit(self._tick_size)
+        grid.addWidget(self.entry_edit, 0, 3)
         self.lbl_sl = QLabel(); grid.addWidget(self.lbl_sl, 1, 0)
-        self.sl_edit = QLineEdit(); grid.addWidget(self.sl_edit, 1, 1)
+        self.sl_edit = PriceEdit(self._tick_size)
+        grid.addWidget(self.sl_edit, 1, 1)
         self.lbl_lot = QLabel(); grid.addWidget(self.lbl_lot, 1, 2)
         self.vol_edit = QLineEdit(); grid.addWidget(self.vol_edit, 1, 3)
         root.addLayout(grid)
@@ -409,7 +488,7 @@ class TradeColumn(QWidget):
             lbl = QLabel()
             tp_grid.addWidget(lbl, i, 0)
             self.tp_labels.append(lbl)
-            e = QLineEdit()
+            e = PriceEdit(self._tick_size)
             tp_grid.addWidget(e, i, 1)
             self.tp_edits.append(e)
             if i == 0:
@@ -547,6 +626,9 @@ class TradeColumn(QWidget):
         self.buy_btn.setToolTip(t("tip_buy"))
         self.close_btn.setToolTip(t("tip_close_col"))
 
+    def _tick_size(self) -> Optional[Decimal]:
+        return self.snap.tick_size if self.snap else None
+
     # ── символ ────────────────────────────────────────────────────────────
     def on_symbol_changed(self, name: str) -> None:
         self.snap = None
@@ -585,6 +667,7 @@ class TradeColumn(QWidget):
         self._sl_autofill_value = None
         self.sl_edit.clear()
         self._refresh_sl_placeholder()
+        self.vol_edit.setPlaceholderText(self.app.tr("ph_auto"))
         self._mark_valid(False, False)
         self._mark_dropped_tps(None)
         self.app.save_columns()
@@ -594,7 +677,8 @@ class TradeColumn(QWidget):
         иначе обычный «нет» — автоподстановки не будет."""
         if self._default_sl_dist:
             self.sl_edit.setPlaceholderText(
-                self.app.tr("ph_sl_auto_dist", dist=self._default_sl_dist))
+                self.app.tr("ph_sl_auto_dist",
+                            dist=core.trim_num(self._default_sl_dist)))
         else:
             self.sl_edit.setPlaceholderText(self.app.tr("ph_none"))
 
@@ -650,8 +734,22 @@ class TradeColumn(QWidget):
             return core.PanelReject("no_symbol", {})
         if self._bid is None:
             return core.PanelReject("no_price", {"bid": "—", "ask": "—"})
+        self._gather_risk_pct = None  # (pct, balance, risk) | None
         try:
-            risk = _dec(self.risk_edit.text()) or Decimal("0")
+            rt = self.risk_edit.text()
+            pr = core.parse_risk(rt)
+            if pr is None:
+                if rt.strip():
+                    return core.PanelReject("bad_input", {"text": rt})
+                risk = Decimal("0")
+            elif pr[0] == "pct":
+                bal = app.live_balance()
+                if bal is None:
+                    return core.PanelReject("risk_pct_no_balance", {})
+                risk = core.trim_money(bal * pr[1] / Decimal("100"))
+                self._gather_risk_pct = (pr[1], bal, risk)
+            else:
+                risk = pr[1]
             entry = _dec(self.entry_edit.text())
             sl = _dec(self.sl_edit.text())
             manual_vol = _dec(self.vol_edit.text())
@@ -684,7 +782,7 @@ class TradeColumn(QWidget):
             if sl_shifted or tp_shifted:
                 what = "SL/TP" if (sl_shifted and tp_shifted) \
                     else ("SL" if sl_shifted else "TP")
-                self._gather_spread_adj = (adj, what)
+                self._gather_spread_adj = (core.trim_num(adj), what)
         if manual_vol is not None and sl is not None:
             plan = core.build_panel_plan(
                 direction=direction, snap=self.snap,
@@ -692,6 +790,8 @@ class TradeColumn(QWidget):
                 risk_usd=risk, entry=entry, sl=None, tps=tps,
                 manual_volume=manual_vol,
                 entry_warn_pct=app.entry_warn_pct(),
+                levels_warn_pct=app.levels_warn_pct(),
+                min_rr=app.min_rr(),
                 commission_per_lot=self._commission,
             )
             if isinstance(plan, core.PanelReject):
@@ -700,16 +800,25 @@ class TradeColumn(QWidget):
             loss_lot = (dist / self.snap.tick_size) * self.snap.tick_value
             if self._commission is not None and self._commission > 0:
                 loss_lot += self._commission
+            risk_eff = core.trim_money(loss_lot * plan.total_volume)
+            profit_eff, rr, rr_max = core.profit_and_rr(
+                entry_price=plan.entry_price, subs=plan.subs,
+                snap=self.snap, risk_effective=risk_eff,
+                commission_per_lot=self._commission)
+            warns = [("manual_lot", {})] + \
+                    [w for w in plan.warnings if w[0] != "no_sl"]
+            mr = app.min_rr()
+            if rr is not None and mr is not None and rr < mr:
+                warns.append(("low_rr", {"rr": rr, "min": mr}))
             return core.PanelPlan(
                 direction=plan.direction, entry_price=plan.entry_price,
                 is_pending=plan.is_pending, pending_kind=plan.pending_kind,
                 sl_price=sl, sl_distance=dist,
                 total_volume=plan.total_volume, subs=plan.subs,
                 loss_per_lot=loss_lot,
-                risk_effective=(loss_lot * plan.total_volume).quantize(
-                    Decimal("0.01")),
-                warnings=[("manual_lot", {})] +
-                         [w for w in plan.warnings if w[0] != "no_sl"],
+                risk_effective=risk_eff,
+                profit_effective=profit_eff, rr=rr, rr_max=rr_max,
+                warnings=warns,
             )
         return core.build_panel_plan(
             direction=direction, snap=self.snap,
@@ -717,8 +826,31 @@ class TradeColumn(QWidget):
             risk_usd=risk, entry=entry, sl=sl, tps=tps,
             manual_volume=manual_vol,
             entry_warn_pct=app.entry_warn_pct(),
+            levels_warn_pct=app.levels_warn_pct(),
+            min_rr=app.min_rr(),
             commission_per_lot=self._commission,
         )
+
+    def _high_risk_warn(self, res: core.PanelPlan) -> Optional[dict]:
+        """Params для warn_high_risk, если риск плана превышает
+        risk_warn_pct от живого баланса; иначе None. UI-слой: ядро
+        баланса не знает. Работает для $, % и ручного лота одинаково —
+        считает от фактического risk_effective."""
+        limit = self.app.risk_warn_pct()
+        if limit is None or res.risk_effective is None:
+            return None
+        if self._gather_risk_pct:
+            bal = self._gather_risk_pct[1]  # баланс уже запрошен
+        else:
+            bal = self.app.live_balance()
+        if bal is None or bal <= 0:
+            return None
+        pct = (res.risk_effective / bal * Decimal("100")).quantize(
+            Decimal("0.1"))
+        if pct <= limit:
+            return None
+        return {"risk": res.risk_effective, "pct": core.trim_num(pct),
+                "limit": core.trim_num(limit)}
 
     def _plan_head(self, res: core.PanelPlan) -> str:
         if res.is_pending:
@@ -767,11 +899,11 @@ class TradeColumn(QWidget):
             self.sl_edit.clear()
             self._sl_autofill_value = None
         elif buy_ok and buy_auto and not sell_ok:
-            self._sl_autofill_value = res_buy.sl_price
-            self.sl_edit.setText(str(res_buy.sl_price))
+            self._sl_autofill_value = core.trim_num(res_buy.sl_price)
+            self.sl_edit.setText(str(self._sl_autofill_value))
         elif sell_ok and sell_auto and not buy_ok:
-            self._sl_autofill_value = res_sell.sl_price
-            self.sl_edit.setText(str(res_sell.sl_price))
+            self._sl_autofill_value = core.trim_num(res_sell.sl_price)
+            self.sl_edit.setText(str(self._sl_autofill_value))
         res = res_buy if buy_ok else res_sell
         if isinstance(res, core.PanelReject):
             self._mark_dropped_tps(None)
@@ -780,26 +912,66 @@ class TradeColumn(QWidget):
                 f"✖ SELL: {self.app.rej_text(res_sell)}")
             return
         self._mark_dropped_tps(res)
-        lines = [
-            f"{self._plan_head(res)} @ {res.entry_price}",
-            tr("res_lot", vol=res.total_volume, n=len(res.subs)) +
-            f"  ({', '.join(str(s.volume) for s in res.subs)})",
-        ]
+        # Лот: серии равных сжимаются: «0.04» | «3×0.03» | «2×0.04+3×0.03»
+        # (порядок слагаемых соответствует порядку целей в строке TP ниже)
+        vols = [s.volume for s in res.subs]
+        groups: List[list] = []
+        for v in vols:
+            if groups and groups[-1][0] == v:
+                groups[-1][1] += 1
+            else:
+                groups.append([v, 1])
+        if len(vols) == 1:
+            lots = f"{res.total_volume}"
+        else:
+            parts = [f"{c}×{v}" if c > 1 else f"{v}" for v, c in groups]
+            lots = f"{res.total_volume} = " + "+".join(parts)
+        lot_line = tr("pv_lot", lots=lots)
+        if res.risk_effective is not None:
+            lot_line += tr("pv_risk", risk=res.risk_effective)
+            if self._gather_risk_pct:
+                pct, bal, _r = self._gather_risk_pct
+                lot_line += tr("pv_risk_pct", pct=pct,
+                               bal=core.trim_money(bal))
+            if self._commission:
+                lot_line += tr("pv_comm", c=self._commission)
+        # Шапка в превью — только для отложки и только ТИП (limit/stop):
+        # его панель определяет сама и больше он нигде не виден; цена
+        # дублирует поле «Вход», рыночная — кнопки SELL/BUY.
+        lines = [lot_line]
+        if res.is_pending:
+            lines.insert(0, self._plan_head(res))
         if res.sl_price is not None:
-            lines.append(tr("res_sl", sl=res.sl_price, dist=res.sl_distance,
-                            risk=res.risk_effective))
+            src = ""
+            if both_auto or res.sl_price == self._sl_autofill_value:
+                kind = self._sl_src[0] if self._sl_src else "ini"
+                src = tr("pv_src_atr" if kind == "atr" else "pv_src_auto")
+            lines.append(tr("pv_sl", sl=core.trim_num(res.sl_price),
+                            dist=core.trim_num(res.sl_distance), src=src))
             if both_auto:
-                lines.append(tr("res_sl_both", buy=res_buy.sl_price,
-                                sell=res_sell.sl_price))
-            if self._sl_src and (both_auto or
-                                 res.sl_price == self._sl_autofill_value):
-                kind, p = self._sl_src
-                lines.append(tr(f"sl_src_{kind}", **p))
-        if res.risk_effective is not None and self._commission:
-            lines.append(tr("res_commission", c=self._commission))
+                lines.append(tr("res_sl_both",
+                                buy=core.trim_num(res_buy.sl_price),
+                                sell=core.trim_num(res_sell.sl_price)))
+        tps_shown = [s.tp for s in res.subs if s.tp is not None]
+        if tps_shown:
+            lines.append(tr("pv_tp",
+                            tps=" / ".join(str(t) for t in tps_shown)))
+        if res.rr is not None:
+            if res.rr_max is not None:
+                lines.append(tr("pv_rr_max", rr=res.rr, m=res.rr_max,
+                                profit=res.profit_effective))
+            else:
+                lines.append(tr("pv_rr", rr=res.rr,
+                                profit=res.profit_effective))
+        # расчётный лот — в плейсхолдер поля (виден, пока поле пустое)
+        self.vol_edit.setPlaceholderText(
+            tr("ph_lot_auto", v=res.total_volume))
         if sell_ok and self._gather_spread_adj:
             adj, what = self._gather_spread_adj
             lines.append(tr("res_spread_adj", adj=adj, what=what))
+        hr = self._high_risk_warn(res)
+        if hr is not None:
+            lines.append(f"⚠ {tr('warn_high_risk', **hr)}")
         for w in res.warnings:
             lines.append(f"⚠ {self.app.warn_text(w)}")
         self.result.setPlainText("\n".join(lines))
@@ -816,13 +988,15 @@ class TradeColumn(QWidget):
             QMessageBox.warning(self, app.tr("err_title"), app.rej_text(res))
             return
         if getattr(self, "_gather_sl_auto", False) and res.sl_price is not None:
-            self._sl_autofill_value = res.sl_price
-            self.sl_edit.setText(str(res.sl_price))
+            self._sl_autofill_value = core.trim_num(res.sl_price)
+            self.sl_edit.setText(str(self._sl_autofill_value))
+        high_risk = self._high_risk_warn(res)
         need_confirm = True
         if app.cfg.get("ui", "confirm_full_plan",
                        fallback="false").lower() != "true":
             has_tp = any(s.tp is not None for s in res.subs)
-            if res.sl_price is not None and has_tp and not res.warnings:
+            if res.sl_price is not None and has_tp and not res.warnings \
+                    and high_risk is None:
                 need_confirm = False
         lines = [
             f"{direction} {self.symbol_box.currentText()}",
@@ -836,11 +1010,16 @@ class TradeColumn(QWidget):
                             sl=res.sl_price or app.tr("res_no_sl")))
         if res.risk_effective is not None:
             lines.append(app.tr("res_risk", risk=res.risk_effective))
+        if res.risk_effective is not None and self._gather_risk_pct:
+            pct, bal, risk = self._gather_risk_pct
+            lines.append(app.tr("res_risk_pct", pct=pct, bal=bal, risk=risk))
         if res.risk_effective is not None and self._commission:
             lines.append(app.tr("res_commission", c=self._commission))
         if direction == "SELL" and self._gather_spread_adj:
             adj, what = self._gather_spread_adj
             lines.append(app.tr("res_spread_adj", adj=adj, what=what))
+        if high_risk is not None:
+            lines.append(f"⚠ {app.tr('warn_high_risk', **high_risk)}")
         for w in res.warnings:
             lines.append(f"⚠ {app.warn_text(w)}")
         if need_confirm:
@@ -963,6 +1142,30 @@ class Panel(QWidget):
     def rej_text(self, r: core.PanelReject) -> str:
         return self.tr(f"rej_{r.reason}", **r.params)
 
+    def risk_warn_pct(self) -> Optional[Decimal]:
+        raw = self.cfg.get("ui", "risk_warn_pct", fallback="5").strip()
+        try:
+            v = Decimal(raw)
+        except Exception:
+            return None
+        return v if v > 0 else None
+
+    def min_rr(self) -> Optional[Decimal]:
+        raw = self.cfg.get("ui", "min_rr", fallback="1").strip()
+        try:
+            v = Decimal(raw)
+        except Exception:
+            return None
+        return v if v > 0 else None
+
+    def levels_warn_pct(self) -> Optional[Decimal]:
+        raw = self.cfg.get("ui", "levels_warn_pct", fallback="25").strip()
+        try:
+            v = Decimal(raw)
+        except Exception:
+            return None
+        return v if v > 0 else None
+
     def entry_warn_pct(self) -> Optional[Decimal]:
         raw = self.cfg.get("ui", "entry_warn_pct", fallback="2").strip()
         try:
@@ -997,7 +1200,9 @@ class Panel(QWidget):
 
     # ── конфиг ────────────────────────────────────────────────────────────
     def _load_ini(self) -> configparser.ConfigParser:
-        cfg = configparser.ConfigParser()
+        # interpolation=None: иначе '%' в значениях (risk_usd = 1%) роняет
+        # configparser (InterpolationSyntaxError) ещё до создания окна
+        cfg = configparser.ConfigParser(interpolation=None)
         if INI_PATH.exists():
             cfg.read(INI_PATH, encoding="utf-8")
         return cfg
@@ -1070,6 +1275,17 @@ class Panel(QWidget):
         acc = mt5.account_info()
         if acc:
             self._acc = (acc.login, acc.balance, acc.currency)
+
+    def live_balance(self) -> Optional[Decimal]:
+        """Свежий баланс из терминала (для риска в %). Обновляет и данные
+        шапки. None — MT5 недоступен."""
+        if mt5 is None:
+            return None
+        acc = mt5.account_info()
+        if not acc:
+            return None
+        self._acc = (acc.login, acc.balance, acc.currency)
+        return Decimal(str(acc.balance))
 
     def acc_text(self) -> str:
         """Строка аккаунта для шапки первой колонки (переводимая)."""
@@ -1218,6 +1434,35 @@ class Panel(QWidget):
 ICON_PATH = _base / "tradepilot.ico"
 
 
+def _excepthook(etype, value, tb) -> None:
+    """Любое необработанное исключение (в т.ч. в Qt-слотах) — окном с
+    трейсбеком, а не молчанием pythonw. Статические строки без tr():
+    может сработать до создания Panel/TR."""
+    import traceback
+    text = "".join(traceback.format_exception(etype, value, tb))
+    sys.__excepthook__(etype, value, tb)  # и в консоль/лог, если есть
+    try:
+        QMessageBox.critical(
+            None, "TradePilot — ошибка / error",
+            "Непредвиденная ошибка / Unexpected error:\n\n" + text[-1500:])
+    except Exception:
+        pass
+
+
+def _check_core_revision() -> bool:
+    got = getattr(core, "CORE_REVISION", None)
+    if got == REQUIRED_CORE:
+        return True
+    QMessageBox.critical(
+        None, "TradePilot",
+        "Файлы разных версий / mismatched files:\n"
+        f"tradepilot.py ждёт ядро {REQUIRED_CORE}, "
+        f"tradepilot_core.py = {got}.\n"
+        "Замените ОБА файла из одного релиза.\n"
+        "Replace BOTH files from the same release.")
+    return False
+
+
 def main() -> int:
     # Windows: без собственного AppUserModelID taskbar группирует окно под
     # python.exe и показывает его иконку. Задаём свой ID до создания окна.
@@ -1229,7 +1474,10 @@ def main() -> int:
         except Exception:
             pass
     app = QApplication(sys.argv)
+    sys.excepthook = _excepthook
     app.setFont(QFont("Segoe UI", 9))
+    if not _check_core_revision():
+        return 1
     if ICON_PATH.exists():
         app.setWindowIcon(QIcon(str(ICON_PATH)))
     w = Panel()
