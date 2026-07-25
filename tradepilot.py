@@ -43,6 +43,7 @@ DONATE_PAYPAL = "https://paypal.me/jowi76"
 DONATE_USDT = "TSJhfVgvcMnsiWyK8BbsqCuV3dpARmBaR7"  # TRC-20
 PROJECT_ISSUES = "https://github.com/jweintools-bit/tradepilot/issues"
 CONTACT_TG = "https://t.me/IvanWie"
+CHANNEL_TG = "https://t.me/TradePilot_Pro"
 COL_WIDTH = 296
 TP_VISIBLE = 1  # видимых TP-полей при старте; остальные — кнопкой «TP +»
 
@@ -188,7 +189,9 @@ hedging-счетах (уточните тип счёта у брокера).</p>
 Нашли баг или есть идея — напишите:
 <a href="{issues}" style="color:#5b8cff">GitHub Issues</a>
 &nbsp;·&nbsp;
-<a href="{tg}" style="color:#5b8cff">Telegram @IvanWie</a></p>
+<a href="{tg}" style="color:#5b8cff">Telegram @IvanWie</a><br>
+Новости и обновления:
+<a href="{channel}" style="color:#5b8cff">Telegram-канал @TradePilot_Pro</a></p>
 <p>❤ Панель экономит вам время? Можно угостить разработчика кофе:</p>
 <p style="margin-left:12px">
 ☕&nbsp; <a href="{cloudtips}" style="color:#5b8cff">CloudTips (карта РФ)</a><br>
@@ -329,7 +332,9 @@ hedging accounts (check your account type with the broker).</p>
 Found a bug or have an idea — write:
 <a href="{issues}" style="color:#5b8cff">GitHub Issues</a>
 &nbsp;·&nbsp;
-<a href="{tg}" style="color:#5b8cff">Telegram @IvanWie</a></p>
+<a href="{tg}" style="color:#5b8cff">Telegram @IvanWie</a><br>
+News and updates:
+<a href="{channel}" style="color:#5b8cff">Telegram channel @TradePilot_Pro</a></p>
 <p>❤ Does the panel save you time? You can buy the developer a coffee:</p>
 <p style="margin-left:12px">
 ☕&nbsp; <a href="{cloudtips}" style="color:#5b8cff">CloudTips (RU card)</a><br>
@@ -1410,6 +1415,7 @@ class Panel(QWidget):
                 "help_text", ver=APP_VERSION,
                 cloudtips=DONATE_CLOUDTIPS, paypal=DONATE_PAYPAL,
                 usdt=DONATE_USDT, issues=PROJECT_ISSUES, tg=CONTACT_TG,
+                channel=CHANNEL_TG,
                 copylbl=self.tr("btn_copied" if copied else "btn_copy")))
 
         def _on_link(url) -> None:

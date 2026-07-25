@@ -257,6 +257,9 @@ trade_pilot/
 Telegram [@IvanWie](https://t.me/IvanWie). К багу приложите текст ошибки
 из превью и версию (в заголовке окна).
 
+Новости и обновления — Telegram-канал
+[@TradePilot_Pro](https://t.me/TradePilot_Pro).
+
 ## Дисклеймер
 
 Торговля с кредитным плечом сопряжена с высоким риском. TradePilot —
