@@ -5,9 +5,13 @@ build_release.py — сборка релиза TradePilot.
 Что делает:
   1. Читает APP_VERSION из tradepilot.py (единственный источник версии).
   2. Ставит pyinstaller в venv, если его нет.
-  3. Собирает onefile-exe без консоли: TradePilot.exe.
-  4. Складывает в release/TradePilot_v{версия}/: exe + tradepilot.ini +
-     README.md (ini и README перезаписываются всегда — релиз = эталон).
+  3. Собирает onedir-сборку без консоли: папка с TradePilot.exe и его
+     библиотеками. Почему НЕ onefile: самораспаковывающийся монолит —
+     любимый паттерн ML-эвристик антивирусов (ложный Wacatac.B!ml у
+     Defender на VirusTotal, 7/65); onedir снимает это + стартует быстрее.
+  4. Складывает в release/TradePilot_v{версия}/: содержимое onedir +
+     tradepilot.ini + README.md (ini и README перезаписываются всегда —
+     релиз = эталон).
   5. Чистит временные build/, dist/, *.spec.
 
 Запуск (из папки trade_pilot, venv активировать не обязательно):
@@ -49,7 +53,9 @@ def build() -> Path:
     print("Сборка exe (может занять пару минут)...")
     subprocess.check_call([
         sys.executable, "-m", "PyInstaller",
-        "--onefile", "--noconsole", "--name", "TradePilot",
+        "--onedir", "--noconsole", "--name", "TradePilot",
+        # DLL/зависимости — в подпапку _internal, рядом только exe
+        "--contents-directory", "_internal",
         "--icon", str(HERE / "tradepilot.ico"),
         # try/except вокруг import MetaTrader5 прячет его от анализа
         # PyInstaller — включаем принудительно (+numpy, его зависимость).
@@ -61,21 +67,23 @@ def build() -> Path:
         "--specpath", str(HERE),
         str(APP),
     ])
-    exe = HERE / "dist" / "TradePilot.exe"
-    if not exe.exists():
-        sys.exit("Сборка не дала dist/TradePilot.exe — смотри лог выше")
-    return exe
+    appdir = HERE / "dist" / "TradePilot"
+    if not (appdir / "TradePilot.exe").exists():
+        sys.exit("Сборка не дала dist/TradePilot/TradePilot.exe — см. лог")
+    return appdir
 
 
 def main() -> None:
     version = read_version()
     print(f"TradePilot v{version}")
     ensure_pyinstaller()
-    exe = build()
+    appdir = build()
 
     out = RELEASE_ROOT / f"TradePilot_v{version}"
-    out.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(exe, out / "TradePilot.exe")
+    # onedir копируем целиком, старую релизную папку сносим (иначе в ней
+    # остались бы файлы прошлых версий библиотек)
+    shutil.rmtree(out, ignore_errors=True)
+    shutil.copytree(appdir, out)
     # ini перезаписывается всегда: релиз = свежий эталон настроек.
     # (Локальные правки ini в релизной папке при пересборке будут затёрты.)
     if INI.exists():
@@ -99,7 +107,8 @@ def main() -> None:
     (HERE / "TradePilot.spec").unlink(missing_ok=True)
 
     print(f"\nГотово: {out}")
-    print("Раздавать коллегам: всю папку (exe + ini). Python им не нужен.")
+    print("Раздавать: ZIP всей папки (exe + _internal + ini). "
+          "Запуск: TradePilot.exe. Python не нужен.")
 
 
 if __name__ == "__main__":
