@@ -7,3 +7,7 @@ data/
 __pycache__/
 *.pyc
 TRADEPILOT_HANDOFF.md
+SIGNAL_BOT_OVERVIEW.md
+RELEASE_NOTES_*
+tg_avatar_circle.png
+tg_avatar.png
