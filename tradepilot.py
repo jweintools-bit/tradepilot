@@ -81,8 +81,11 @@ TR = {
                 "счёта ($30), число с % = "
                 "процент от баланса (1% — баланс берётся живой при каждом "
                 "Расчёте). Лот = риск / убыток на лот при данной "
-                "SL-дистанции.",
-    "tip_entry": "Пусто = вход по рынку по текущей цене. Цена = отложка "
+                "SL-дистанции. ↑/↓, +/− или колесо мыши: шаг 0.5% "
+                "(Shift — 1%), в валюте 1 (Shift — 10).",
+    "tip_entry": "↑/↓ или колесо на пустом поле подставит текущую цену "
+                 "(bid), дальше шаги правят последнюю цифру. "
+                 "Пусто = вход по рынку по текущей цене. Цена = отложка "
                  "(limit/stop автоматически). Вход дальше entry_warn_pct% "
                  "от рынка — предупреждение (защита от опечаток).",
     "tip_sl": "Пусто: дистанция из ini ([default_sl]) → иначе авто по ATR "
@@ -231,8 +234,11 @@ hedging-счетах (уточните тип счёта у брокера).</p>
                 "= account currency ($30), a "
                 "number with % = percent of balance (1% — live balance is "
                 "fetched on every Calculate). Lot = risk / loss per lot at "
-                "the given SL distance.",
-    "tip_entry": "Empty = market entry at current price. A price = pending "
+                "the given SL distance. ↑/↓, +/− or mouse wheel: step 0.5% "
+                "(Shift — 1%), in currency 1 (Shift — 10).",
+    "tip_entry": "↑/↓ or mouse wheel on an empty field inserts the current "
+                 "price (bid); further steps edit the last digit. "
+                 "Empty = market entry at current price. A price = pending "
                  "order (limit/stop automatic). Entry further than "
                  "entry_warn_pct% from market — warning (typo guard).",
     "tip_sl": "Empty: distance from ini ([default_sl]) → else auto via ATR "
@@ -408,25 +414,66 @@ def _play_sound(kind: str) -> None:
 
 class PriceEdit(QLineEdit):
     """Поле цены: ↑/↓ или +/− меняют последнюю введённую цифру
-    ('4040'→±1, '4040.01'→±0.01; не мельче тика символа). Пустое поле
-    клавиши игнорируют (пустота значащая: «рынок»/«авто»)."""
+    ('4040'→±1, '4040.01'→±0.01; не мельче тика символа). На ПУСТОМ поле
+    первая стрелка подставляет текущую цену (bid — линия графика), дальше
+    правишь её шагами. Колесо мыши над полем = те же шаги. Очистка поля
+    возвращает смысл пустоты («рынок»/«авто»)."""
 
-    def __init__(self, tick_provider=None) -> None:
+    def __init__(self, tick_provider=None, start_provider=None) -> None:
         super().__init__()
         self._tick_provider = tick_provider
+        self._start_provider = start_provider
+
+    def _step(self, d: int) -> None:
+        if not self.text().strip():
+            start = self._start_provider() if self._start_provider else None
+            if start is not None:
+                s = str(core.trim_num(start))
+                self.setText(s)
+                self.setCursorPosition(len(s))
+            return
+        tick = self._tick_provider() if self._tick_provider else None
+        new = core.step_price(self.text(), d, tick)
+        if new is not None:
+            self.setText(new)
+            self.setCursorPosition(len(new))
 
     def keyPressEvent(self, ev) -> None:
         k = ev.key()
         if k in (Qt.Key_Up, Qt.Key_Plus, Qt.Key_Down, Qt.Key_Minus):
-            d = 1 if k in (Qt.Key_Up, Qt.Key_Plus) else -1
-            tick = self._tick_provider() if self._tick_provider else None
-            new = core.step_price(self.text(), d, tick)
-            if new is not None:
-                self.setText(new)
-                self.setCursorPosition(len(new))
+            self._step(1 if k in (Qt.Key_Up, Qt.Key_Plus) else -1)
             ev.accept()
             return
         super().keyPressEvent(ev)
+
+    def wheelEvent(self, ev) -> None:
+        self._step(1 if ev.angleDelta().y() > 0 else -1)
+        ev.accept()
+
+
+class RiskEdit(QLineEdit):
+    """Поле риска: ↑/↓, +/− или колесо. Шаг в %-режиме 0.5 (Shift — 1),
+    в валюте 1 (Shift — 10); ниже одного шага не опускается."""
+
+    def _step(self, d: int, big: bool) -> None:
+        new = core.step_risk(self.text(), d, big)
+        if new is not None:
+            self.setText(new)
+            self.setCursorPosition(len(new))
+
+    def keyPressEvent(self, ev) -> None:
+        k = ev.key()
+        if k in (Qt.Key_Up, Qt.Key_Plus, Qt.Key_Down, Qt.Key_Minus):
+            self._step(1 if k in (Qt.Key_Up, Qt.Key_Plus) else -1,
+                       bool(ev.modifiers() & Qt.ShiftModifier))
+            ev.accept()
+            return
+        super().keyPressEvent(ev)
+
+    def wheelEvent(self, ev) -> None:
+        self._step(1 if ev.angleDelta().y() > 0 else -1,
+                   bool(ev.modifiers() & Qt.ShiftModifier))
+        ev.accept()
 
 
 def _dec(text: str) -> Optional[Decimal]:
@@ -484,14 +531,14 @@ class TradeColumn(QWidget):
         grid = QGridLayout()
         grid.setVerticalSpacing(5)
         self.lbl_risk = QLabel(); grid.addWidget(self.lbl_risk, 0, 0)
-        self.risk_edit = QLineEdit(
+        self.risk_edit = RiskEdit(
             self.app.cfg.get("ui", "risk_usd", fallback="30"))
         grid.addWidget(self.risk_edit, 0, 1)
         self.lbl_entry = QLabel(); grid.addWidget(self.lbl_entry, 0, 2)
-        self.entry_edit = PriceEdit(self._tick_size)
+        self.entry_edit = PriceEdit(self._tick_size, self._bid_start)
         grid.addWidget(self.entry_edit, 0, 3)
         self.lbl_sl = QLabel(); grid.addWidget(self.lbl_sl, 1, 0)
-        self.sl_edit = PriceEdit(self._tick_size)
+        self.sl_edit = PriceEdit(self._tick_size, self._bid_start)
         grid.addWidget(self.sl_edit, 1, 1)
         self.lbl_lot = QLabel(); grid.addWidget(self.lbl_lot, 1, 2)
         self.vol_edit = QLineEdit(); grid.addWidget(self.vol_edit, 1, 3)
@@ -506,7 +553,7 @@ class TradeColumn(QWidget):
             lbl = QLabel()
             tp_grid.addWidget(lbl, i, 0)
             self.tp_labels.append(lbl)
-            e = PriceEdit(self._tick_size)
+            e = PriceEdit(self._tick_size, self._bid_start)
             tp_grid.addWidget(e, i, 1)
             self.tp_edits.append(e)
             if i == 0:
@@ -646,6 +693,11 @@ class TradeColumn(QWidget):
 
     def _tick_size(self) -> Optional[Decimal]:
         return self.snap.tick_size if self.snap else None
+
+    def _bid_start(self) -> Optional[Decimal]:
+        """Стартовая цена для пустого поля по первой стрелке: bid — линия
+        графика (направление в этот момент ещё неизвестно)."""
+        return getattr(self, "_bid", None)
 
     # ── символ ────────────────────────────────────────────────────────────
     def on_symbol_changed(self, name: str) -> None:

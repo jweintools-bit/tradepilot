@@ -90,6 +90,30 @@ def trim_money(d: Decimal) -> Decimal:
     return q.quantize(Decimal("1")) if q == q.to_integral_value() else q
 
 
+def step_risk(text: str, direction: int, big: bool = False) -> "str | None":
+    """Шаг поля «Риск» стрелками/колесом. Формат сохраняется:
+    '2%' → '2.5%'/'1.5%' (шаг 0.5, big → 1); '30' → '31'/'29'
+    (шаг 1, big → 10). Результат не опускается ниже одного шага
+    (риск ≤ 0 бессмыслен). Пусто или мусор → None (не менять)."""
+    t = text.strip()
+    if not t:
+        return None
+    pct = t.endswith("%")
+    num = t[:-1].strip() if pct else t
+    try:
+        val = Decimal(num.replace(",", "."))
+    except InvalidOperation:
+        return None
+    step = (Decimal("1") if big else Decimal("0.5")) if pct \
+        else (Decimal("10") if big else Decimal("1"))
+    floor = Decimal("0.5") if pct else Decimal("1")
+    new = val + step * direction
+    if new < floor:
+        new = floor
+    out = str(trim_num(new))
+    return out + "%" if pct else out
+
+
 def pct_of(part: Optional[Decimal],
            whole: Optional[Decimal]) -> Optional[Decimal]:
     """part как процент от whole, шаг 0.1 (2.6 = 2.6%). Некорректные

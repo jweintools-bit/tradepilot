@@ -389,6 +389,27 @@ def test_trim_num():
     return f
 
 
+def test_step_risk():
+    print("\n— step_risk: шаг поля «Риск» —")
+    from tradepilot_core import step_risk as S
+    f = 0
+    f += _ok("'2%' +1 → 2.5%", S("2%", 1) == "2.5%")
+    f += _ok("'2%' −1 → 1.5%", S("2%", -1) == "1.5%")
+    f += _ok("'2%' +1 big → 3%", S("2%", 1, big=True) == "3%")
+    f += _ok("'0.5%' −1 → 0.5% (пол)", S("0.5%", -1) == "0.5%")
+    f += _ok("'30' +1 → 31", S("30", 1) == "31")
+    f += _ok("'30' −1 → 29", S("30", -1) == "29")
+    f += _ok("'30' +1 big → 40", S("30", 1, big=True) == "40")
+    f += _ok("'1' −1 → 1 (пол)", S("1", -1) == "1")
+    f += _ok("'5' −1 big → 1 (пол = малый шаг)", S("5", -1, big=True) == "1")
+    f += _ok("'2%' −1 big → 1%", S("2%", -1, big=True) == "1%")
+    f += _ok("'0.7%' −1 big → 0.5% (пол)", S("0.7%", -1, big=True) == "0.5%")
+    f += _ok("запятая '2,5%' +1 → 3%", S("2,5%", 1) == "3%")
+    f += _ok("пусто → None", S("", 1) is None)
+    f += _ok("мусор → None", S("abc", 1) is None)
+    return f
+
+
 def test_pct_of():
     print("\n— pct_of: фактический % риска —")
     from tradepilot_core import pct_of as P
@@ -471,7 +492,7 @@ def main() -> int:
               test_entry_far_warning, test_sl_tp_far_warning,
               test_resolve_default_sl,
               test_atr_distance, test_commission, test_parse_risk,
-              test_step_price, test_rr, test_trim_num, test_pct_of,
+              test_step_price, test_rr, test_trim_num, test_pct_of, test_step_risk,
               test_filling_mode):
         failed += t()
     print("\n" + "=" * 70)
