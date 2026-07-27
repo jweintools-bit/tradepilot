@@ -35,8 +35,8 @@ from PySide6.QtWidgets import (
 
 import tradepilot_core as core
 
-APP_VERSION = "1.3.0"
-REQUIRED_CORE = "1.3.0"  # ревизия tradepilot_core, с которой собран этот UI  # ЕДИНСТВЕННОЕ место версии; build_release.py читает отсюда
+APP_VERSION = "1.3.1"
+REQUIRED_CORE = "1.3.1"  # ревизия tradepilot_core, с которой собран этот UI  # ЕДИНСТВЕННОЕ место версии; build_release.py читает отсюда
 MAX_COLUMNS = 4
 DONATE_CLOUDTIPS = "https://pay.cloudtips.ru/p/0020c36e"
 DONATE_PAYPAL = "https://paypal.me/jowi76"
@@ -97,16 +97,18 @@ TR = {
               "сортируется). Не хватает объёма на все — лишние "
               "отбрасываются (с предупреждением).",
     "chk_spread_adj": "Поправка на спред",
-    "tip_spread_adj": "Автокоррекция значений на размер спреда. SELL: "
-                      "введённые вручную SL и TP сдвигаются вверх на текущий "
-                      "спред — график MT5 показывает bid, а SL/TP SELL "
-                      "срабатывают по ask. Авто-SL не корректируется. "
-                      "BUY не корректируется (его SL/TP и так по bid).",
-    "res_spread_adj": "поправка на спред (SELL): {what} +{adj}",
+    "tip_spread_adj": "Синхронизация срабатываний с графиком (bid) при "
+                      "широком спреде: всё, что MT5 триггерит по ask, "
+                      "сдвигается вверх на текущий спред. SELL: введённые "
+                      "вручную SL и TP. BUY-отложка (limit/stop): цена "
+                      "входа. Не корректируются: авто-SL, рыночный вход, "
+                      "SL/TP BUY и отложки SELL (они и так по bid).",
+    "res_spread_adj": "поправка на спред ({dir}): {what} +{adj}",
+    "spadj_entry": "вход",
     "res_commission": "комиссия {c}/лот — учтена в лоте и риске",
-    "res_risk_pct": "риск {pct}% от баланса {bal} = ${risk}",
+    "res_risk_pct": "риск {pf}% от депо",
     "pv_lot": "Лот {lots}", "pv_risk": " → риск ${risk}",
-    "pv_risk_pct": " ({pct}% от {bal})",
+    "pv_risk_pct": " ({pf}% от депо)",
     "pv_comm": ", вкл. комиссию {c}/лот",
     "pv_sl": "SL {sl} (−{dist}{src})",
     "pv_src_auto": ", авто", "pv_src_atr": ", ATR",
@@ -156,6 +158,10 @@ TR = {
     "rej_volume_too_small":
         "объём {vol} < минимума {min} — риск слишком мал для этой SL-дистанции",
     "send_head": "{direction} {name}:",
+    "send_opened": "✅ Открыто: {dir_word} {vol} {name}",
+    "send_placed": "⏳ Выставлено: {kind} {price} ({vol})",
+    "send_max_loss": "Макс. убыток: ${v}",
+    "send_max_profit": "Макс. профит: ${v}",
     "send_ok": "✔ лот {vol}  TP {tp}",
     "send_fail": "✖ лот {vol}  TP {tp} — {why}",
     "btn_add_tp": "TP +",
@@ -178,9 +184,9 @@ TR = {
     "btn_copy": "Копировать", "btn_copied": "Скопировано ✔",
     "help_title": "TradePilot",
     "help_text": """<h3>TradePilot Pro v{ver}</h3>
-<p>Торговая панель поверх MetaTrader 5: задаёте риск в валюте счёта —
-лот, стоп и разбивка по тейкам считаются сами. Вход в один клик,
-до 4 символов параллельно, авто-SL по волатильности.</p>
+<p>Торговая панель поверх MetaTrader 5: задаёте риск в валюте счёта
+или в % от баланса — лот, стоп и разбивка по тейкам считаются сами.
+Вход в один клик, до 4 символов параллельно, авто-SL по волатильности.</p>
 <p><b>Как пользоваться:</b> наведите курсор на любое поле или кнопку —
 всплывёт подсказка. Подробное описание — в README.md рядом с программой.</p>
 <p><b>⚠</b> Одновременные BUY и SELL по одному символу работают только на
@@ -192,11 +198,11 @@ hedging-счетах (уточните тип счёта у брокера).</p>
 <a href="{tg}" style="color:#5b8cff">Telegram @IvanWie</a><br>
 Новости и обновления:
 <a href="{channel}" style="color:#5b8cff">Telegram-канал @TradePilot_Pro</a></p>
-<p>❤ Панель экономит вам время? Можно угостить разработчика кофе:</p>
+<p><span style="color:#e05252;font-size:13pt">❤</span> Панель экономит вам время? Можно угостить разработчика кофе:</p>
 <p style="margin-left:12px">
-☕&nbsp; <a href="{cloudtips}" style="color:#5b8cff">CloudTips (карта РФ)</a><br>
-💳&nbsp; <a href="{paypal}" style="color:#5b8cff">PayPal</a><br>
-₮&nbsp; USDT TRC-20:&nbsp; <span style="color:#e8eaf0">{usdt}</span>
+<span style="font-size:13pt">☕</span>&nbsp; <a href="{cloudtips}" style="color:#5b8cff">CloudTips (карта РФ)</a><br>
+<span style="font-size:13pt">💳</span>&nbsp; <a href="{paypal}" style="text-decoration:none"><b><span style="color:#00457c;font-size:12pt">Pay</span><span style="color:#0099de;font-size:12pt">Pal</span></b></a><br>
+<span style="font-size:13pt">₮</span>&nbsp; USDT TRC-20:&nbsp; <span style="color:#e8eaf0">{usdt}</span>
 &nbsp;<a href="copy:usdt" style="color:#5b8cff">[{copylbl}]</a></p>
 <p style="color:#8b8e98">Все сделки совершаются на ваш счёт и под вашу
 ответственность. Проверяйте параметры перед отправкой.</p>""",
@@ -240,16 +246,18 @@ hedging-счетах (уточните тип счёта у брокера).</p>
               "proximity). Not enough volume for all — extra ones "
               "are dropped (with a warning).",
     "chk_spread_adj": "Spread adjust",
-    "tip_spread_adj": "Auto-correct values by the spread size. SELL: "
-                      "manually entered SL and TP are shifted up by the "
-                      "current spread — the MT5 chart shows bid, while SELL "
-                      "SL/TP trigger at ask. Auto-SL is not adjusted. "
-                      "BUY is not adjusted (its SL/TP trigger at bid).",
-    "res_spread_adj": "spread adjust (SELL): {what} +{adj}",
+    "tip_spread_adj": "Sync triggers with the chart (bid) under a wide "
+                      "spread: everything MT5 triggers at ask is shifted "
+                      "up by the current spread. SELL: manually entered "
+                      "SL and TP. BUY pending (limit/stop): entry price. "
+                      "Not adjusted: auto-SL, market entry, BUY SL/TP and "
+                      "SELL pendings (they trigger at bid anyway).",
+    "res_spread_adj": "spread adjust ({dir}): {what} +{adj}",
+    "spadj_entry": "entry",
     "res_commission": "commission {c}/lot — included in lot and risk",
-    "res_risk_pct": "risk {pct}% of balance {bal} = ${risk}",
+    "res_risk_pct": "risk {pf}% of balance",
     "pv_lot": "Lot {lots}", "pv_risk": " → risk ${risk}",
-    "pv_risk_pct": " ({pct}% of {bal})",
+    "pv_risk_pct": " ({pf}% of balance)",
     "pv_comm": ", incl. commission {c}/lot",
     "pv_sl": "SL {sl} (−{dist}{src})",
     "pv_src_auto": ", auto", "pv_src_atr": ", ATR",
@@ -299,6 +307,10 @@ hedging-счетах (уточните тип счёта у брокера).</p>
     "rej_volume_too_small":
         "volume {vol} < minimum {min} — risk too small for this SL distance",
     "send_head": "{direction} {name}:",
+    "send_opened": "✅ Opened: {dir_word} {vol} {name}",
+    "send_placed": "⏳ Placed: {kind} {price} ({vol})",
+    "send_max_loss": "Max loss: ${v}",
+    "send_max_profit": "Max profit: ${v}",
     "send_ok": "✔ lot {vol}  TP {tp}",
     "send_fail": "✖ lot {vol}  TP {tp} — {why}",
     "btn_add_tp": "TP +",
@@ -322,8 +334,9 @@ hedging-счетах (уточните тип счёта у брокера).</p>
     "help_title": "TradePilot",
     "help_text": """<h3>TradePilot Pro v{ver}</h3>
 <p>A trading panel on top of MetaTrader 5: set your risk in account
-currency — the lot, stop and take-profit split are computed for you.
-One-click entry, up to 4 symbols in parallel, volatility-based auto-SL.</p>
+currency or as % of balance — the lot, stop and take-profit split are
+computed for you. One-click entry, up to 4 symbols in parallel,
+volatility-based auto-SL.</p>
 <p><b>How to use:</b> hover over any field or button — a tooltip pops up.
 Full documentation is in README.md next to the program.</p>
 <p><b>⚠</b> Simultaneous BUY and SELL on the same symbol works only on
@@ -335,11 +348,11 @@ Found a bug or have an idea — write:
 <a href="{tg}" style="color:#5b8cff">Telegram @IvanWie</a><br>
 News and updates:
 <a href="{channel}" style="color:#5b8cff">Telegram channel @TradePilot_Pro</a></p>
-<p>❤ Does the panel save you time? You can buy the developer a coffee:</p>
+<p><span style="color:#e05252;font-size:13pt">❤</span> Does the panel save you time? You can buy the developer a coffee:</p>
 <p style="margin-left:12px">
-☕&nbsp; <a href="{cloudtips}" style="color:#5b8cff">CloudTips (RU card)</a><br>
-💳&nbsp; <a href="{paypal}" style="color:#5b8cff">PayPal</a><br>
-₮&nbsp; USDT TRC-20:&nbsp; <span style="color:#e8eaf0">{usdt}</span>
+<span style="font-size:13pt">☕</span>&nbsp; <a href="{cloudtips}" style="color:#5b8cff">CloudTips (RU card)</a><br>
+<span style="font-size:13pt">💳</span>&nbsp; <a href="{paypal}" style="text-decoration:none"><b><span style="color:#00457c;font-size:12pt">Pay</span><span style="color:#0099de;font-size:12pt">Pal</span></b></a><br>
+<span style="font-size:13pt">₮</span>&nbsp; USDT TRC-20:&nbsp; <span style="color:#e8eaf0">{usdt}</span>
 &nbsp;<a href="copy:usdt" style="color:#5b8cff">[{copylbl}]</a></p>
 <p style="color:#8b8e98">All trades are made on your account and at your
 own responsibility. Verify the parameters before sending.</p>""",
@@ -771,23 +784,37 @@ class TradeColumn(QWidget):
             sl = ref - self._default_sl_dist if direction == "BUY" \
                 else ref + self._default_sl_dist
             self._gather_sl_auto = True
-        # Поправка на спред (чекбокс): SELL — ручные SL/TP вверх на спред.
-        # График MT5 = bid, SL/TP SELL срабатывают по ask. Авто-SL не трогаем.
-        self._gather_spread_adj = None  # (adj, "SL"|"TP"|"SL/TP") | None
-        if direction == "SELL" and self.spread_adj_chk.isChecked():
+        # Поправка на спред (чекбокс): всё, что MT5 триггерит по ask,
+        # вверх на спред — срабатывание совпадает с графиком (bid).
+        # SELL: ручные SL/TP (срабатывают по ask). BUY-отложка: цена
+        # входа (buy limit/stop срабатывают по ask). Авто-SL, рыночный
+        # вход, SL/TP BUY и отложки SELL — по bid, не трогаются.
+        # what-код: "SL" | "TP" | "SL/TP" | "ENTRY" (текст — в UI).
+        self._gather_spread_adj = None  # (adj, what) | None
+        if self.spread_adj_chk.isChecked():
             adj = self._ask - self._bid
-            sl_shifted = tp_shifted = False
             if adj > 0:
-                if sl is not None and not self._gather_sl_auto:
-                    sl = sl + adj
-                    sl_shifted = True
-                if tps:
-                    tps = [tp + adj for tp in tps]
-                    tp_shifted = True
-            if sl_shifted or tp_shifted:
-                what = "SL/TP" if (sl_shifted and tp_shifted) \
-                    else ("SL" if sl_shifted else "TP")
-                self._gather_spread_adj = (core.trim_num(adj), what)
+                sl_shifted = tp_shifted = entry_shifted = False
+                if direction == "SELL":
+                    if sl is not None and not self._gather_sl_auto:
+                        sl = sl + adj
+                        sl_shifted = True
+                    if tps:
+                        tps = [tp + adj for tp in tps]
+                        tp_shifted = True
+                elif direction == "BUY" and entry is not None:
+                    entry = entry + adj
+                    entry_shifted = True
+                if entry_shifted:
+                    what = "ENTRY"
+                elif sl_shifted and tp_shifted:
+                    what = "SL/TP"
+                elif sl_shifted or tp_shifted:
+                    what = "SL" if sl_shifted else "TP"
+                else:
+                    what = None
+                if what:
+                    self._gather_spread_adj = (core.trim_num(adj), what)
         if manual_vol is not None and sl is not None:
             plan = core.build_panel_plan(
                 direction=direction, snap=self.snap,
@@ -848,14 +875,16 @@ class TradeColumn(QWidget):
             bal = self._gather_risk_pct[1]  # баланс уже запрошен
         else:
             bal = self.app.live_balance()
-        if bal is None or bal <= 0:
-            return None
-        pct = (res.risk_effective / bal * Decimal("100")).quantize(
-            Decimal("0.1"))
-        if pct <= limit:
+        pct = core.pct_of(res.risk_effective, bal)
+        if pct is None or pct <= limit:
             return None
         return {"risk": res.risk_effective, "pct": core.trim_num(pct),
                 "limit": core.trim_num(limit)}
+
+    def _spadj_what(self, code: str) -> str:
+        """Отображаемое имя сдвинутого поправкой на спред: коды SL/TP —
+        как есть (языконезависимы), ENTRY — переводится (spadj_entry)."""
+        return self.app.tr("spadj_entry") if code == "ENTRY" else code
 
     def _plan_head(self, res: core.PanelPlan) -> str:
         if res.is_pending:
@@ -891,8 +920,10 @@ class TradeColumn(QWidget):
         tr = self.app.tr
         res_buy = self._gather("BUY")
         buy_auto = getattr(self, "_gather_sl_auto", False)
+        buy_spadj = self._gather_spread_adj
         res_sell = self._gather("SELL")
         sell_auto = getattr(self, "_gather_sl_auto", False)
+        sell_spadj = self._gather_spread_adj
         buy_ok = isinstance(res_buy, core.PanelPlan)
         sell_ok = isinstance(res_sell, core.PanelPlan)
         self._mark_valid(buy_ok, sell_ok)
@@ -935,9 +966,10 @@ class TradeColumn(QWidget):
         if res.risk_effective is not None:
             lot_line += tr("pv_risk", risk=res.risk_effective)
             if self._gather_risk_pct:
-                pct, bal, _r = self._gather_risk_pct
-                lot_line += tr("pv_risk_pct", pct=pct,
-                               bal=core.trim_money(bal))
+                _pct, bal, _r = self._gather_risk_pct
+                pf = core.pct_of(res.risk_effective, bal)
+                if pf is not None:
+                    lot_line += tr("pv_risk_pct", pf=core.trim_num(pf))
             if self._commission:
                 lot_line += tr("pv_comm", c=self._commission)
         # Шапка в превью — только для отложки и только ТИП (limit/stop):
@@ -971,9 +1003,12 @@ class TradeColumn(QWidget):
         # расчётный лот — в плейсхолдер поля (виден, пока поле пустое)
         self.vol_edit.setPlaceholderText(
             tr("ph_lot_auto", v=res.total_volume))
-        if sell_ok and self._gather_spread_adj:
-            adj, what = self._gather_spread_adj
-            lines.append(tr("res_spread_adj", adj=adj, what=what))
+        for d, ok, sp in (("BUY", buy_ok, buy_spadj),
+                          ("SELL", sell_ok, sell_spadj)):
+            if ok and sp:
+                adj, what = sp
+                lines.append(tr("res_spread_adj", dir=d, adj=adj,
+                                what=self._spadj_what(what)))
         hr = self._high_risk_warn(res)
         if hr is not None:
             lines.append(f"⚠ {tr('warn_high_risk', **hr)}")
@@ -1016,13 +1051,16 @@ class TradeColumn(QWidget):
         if res.risk_effective is not None:
             lines.append(app.tr("res_risk", risk=res.risk_effective))
         if res.risk_effective is not None and self._gather_risk_pct:
-            pct, bal, risk = self._gather_risk_pct
-            lines.append(app.tr("res_risk_pct", pct=pct, bal=bal, risk=risk))
+            _pct, bal, _r = self._gather_risk_pct
+            pf = core.pct_of(res.risk_effective, bal)
+            if pf is not None:
+                lines.append(app.tr("res_risk_pct", pf=core.trim_num(pf)))
         if res.risk_effective is not None and self._commission:
             lines.append(app.tr("res_commission", c=self._commission))
-        if direction == "SELL" and self._gather_spread_adj:
+        if self._gather_spread_adj:
             adj, what = self._gather_spread_adj
-            lines.append(app.tr("res_spread_adj", adj=adj, what=what))
+            lines.append(app.tr("res_spread_adj", dir=direction, adj=adj,
+                                what=self._spadj_what(what)))
         if high_risk is not None:
             lines.append(f"⚠ {app.tr('warn_high_risk', **high_risk)}")
         for w in res.warnings:
@@ -1035,6 +1073,21 @@ class TradeColumn(QWidget):
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             if btn != QMessageBox.Yes:
                 return
+            # Пересбор ПОСЛЕ подтверждения: пока диалог был открыт, цены и
+            # спред ушли (тик-таймер работает и под модальным окном) —
+            # отправляем план от актуального тика, не от момента клика.
+            # Стал невалиден (цена пересекла уровень) — отмена с ошибкой.
+            res2 = self._gather(direction)
+            if isinstance(res2, core.PanelReject):
+                _play_sound("warn")
+                QMessageBox.warning(self, app.tr("err_title"),
+                                    app.rej_text(res2))
+                return
+            res = res2
+            if getattr(self, "_gather_sl_auto", False) \
+                    and res.sl_price is not None:
+                self._sl_autofill_value = core.trim_num(res.sl_price)
+                self.sl_edit.setText(str(self._sl_autofill_value))
         if mt5 is None:
             QMessageBox.information(self, "TradePilot", app.tr("demo_send"))
             return
@@ -1105,9 +1158,37 @@ class TradeColumn(QWidget):
                 if hint_key in TR[app.lang]:
                     line += "\n  " + app.tr(hint_key)
             results.append(line)
-        self.result.setPlainText(
-            app.tr("send_head", direction=direction, name=name) +
-            "\n" + "\n".join(results))
+        # Заголовок: успех → «Открыто: Long …» / «Выставлено: Buy Limit …»
+        # (тип отложки — фактически отправленный); есть отказы → старый
+        # нейтральный заголовок, по строкам видно, что прошло (✔/✖).
+        if all_ok:
+            if plan.is_pending:
+                kind = ("Buy" if direction == "BUY" else "Sell") + " " + \
+                    ("Limit" if plan.pending_kind == "limit" else "Stop")
+                head = app.tr("send_placed", kind=kind,
+                              price=core.trim_num(plan.entry_price),
+                              vol=core.trim_num(plan.total_volume))
+            else:
+                head = app.tr(
+                    "send_opened",
+                    dir_word="Long" if direction == "BUY" else "Short",
+                    vol=core.trim_num(plan.total_volume), name=name)
+        else:
+            head = app.tr("send_head", direction=direction, name=name)
+        txt = head + "\n" + "\n".join(results)
+        # Итог при полном успехе: макс. убыток (сработал SL до всех TP) и
+        # макс. профит (все TP взяты) — с учётом комиссии, из плана.
+        if all_ok:
+            tail = []
+            if plan.risk_effective is not None:
+                tail.append(app.tr("send_max_loss",
+                                   v=core.trim_money(plan.risk_effective)))
+            if plan.profit_effective is not None:
+                tail.append(app.tr("send_max_profit",
+                                   v=core.trim_money(plan.profit_effective)))
+            if tail:
+                txt += "\n\n" + "\n".join(tail)
+        self.result.setPlainText(txt)
         _play_sound("ok" if all_ok else "warn")
         app.save_columns()
 

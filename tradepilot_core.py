@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_UP
 from typing import Dict, List, Optional, Tuple
 
-CORE_REVISION = "1.3.0"  # сверяется UI-слоем при старте (рассинхрон файлов)
+CORE_REVISION = "1.3.1"  # сверяется UI-слоем при старте (рассинхрон файлов)
 
 Warn = Tuple[str, Dict]  # (код, параметры) — текст собирает UI
 
@@ -88,6 +88,17 @@ def trim_money(d: Decimal) -> Decimal:
     """Квантование денег к 0.01; ровные значения без хвоста: 47.00 → 47."""
     q = d.quantize(Decimal("0.01"))
     return q.quantize(Decimal("1")) if q == q.to_integral_value() else q
+
+
+def pct_of(part: Optional[Decimal],
+           whole: Optional[Decimal]) -> Optional[Decimal]:
+    """part как процент от whole, шаг 0.1 (2.6 = 2.6%). Некорректные
+    входы (None, whole<=0) → None. Используется UI: фактический риск
+    плана в % от баланса (после округления лота вниз он МЕНЬШЕ
+    заданного в поле «Риск» процента)."""
+    if part is None or whole is None or whole <= 0:
+        return None
+    return (part / whole * Decimal("100")).quantize(Decimal("0.1"))
 
 
 def profit_and_rr(*, entry_price: Decimal, subs: List[SubOrder],

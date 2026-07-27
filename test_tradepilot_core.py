@@ -389,6 +389,21 @@ def test_trim_num():
     return f
 
 
+def test_pct_of():
+    print("\n— pct_of: фактический % риска —")
+    from tradepilot_core import pct_of as P
+    f = 0
+    f += _ok("6.32 от 240.32 → 2.6", P(D("6.32"), D("240.32")) == D("2.6"))
+    f += _ok("12.64 от 240.32 → 5.3", P(D("12.64"), D("240.32")) == D("5.3"))
+    f += _ok("равные → 100.0", P(D("50"), D("50")) == D("100.0"))
+    f += _ok("округление 0.1: 1/3 → 33.3", P(D("1"), D("3")) == D("33.3"))
+    f += _ok("whole=0 → None", P(D("5"), D("0")) is None)
+    f += _ok("whole<0 → None", P(D("5"), D("-1")) is None)
+    f += _ok("part=None → None", P(None, D("100")) is None)
+    f += _ok("whole=None → None", P(D("5"), None) is None)
+    return f
+
+
 def test_rr():
     print("\n— RR и профит («теряю/беру») —")
     from tradepilot_core import profit_and_rr
@@ -456,7 +471,7 @@ def main() -> int:
               test_entry_far_warning, test_sl_tp_far_warning,
               test_resolve_default_sl,
               test_atr_distance, test_commission, test_parse_risk,
-              test_step_price, test_rr, test_trim_num,
+              test_step_price, test_rr, test_trim_num, test_pct_of,
               test_filling_mode):
         failed += t()
     print("\n" + "=" * 70)
