@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_UP
 from typing import Dict, List, Optional, Tuple
 
-CORE_REVISION = "1.3.1"  # сверяется UI-слоем при старте (рассинхрон файлов)
+CORE_REVISION = "1.3.2"  # сверяется UI-слоем при старте (рассинхрон файлов)
 
 Warn = Tuple[str, Dict]  # (код, параметры) — текст собирает UI
 

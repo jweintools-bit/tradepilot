@@ -19,6 +19,7 @@ Pro-режим: несколько НЕЗАВИСИМЫХ колонок (сим
 from __future__ import annotations
 
 import configparser
+import html as _html
 import sys
 import time
 from decimal import Decimal, InvalidOperation
@@ -35,8 +36,8 @@ from PySide6.QtWidgets import (
 
 import tradepilot_core as core
 
-APP_VERSION = "1.3.1"
-REQUIRED_CORE = "1.3.1"  # ревизия tradepilot_core, с которой собран этот UI  # ЕДИНСТВЕННОЕ место версии; build_release.py читает отсюда
+APP_VERSION = "1.3.2"
+REQUIRED_CORE = "1.3.2"  # ревизия tradepilot_core, с которой собран этот UI  # ЕДИНСТВЕННОЕ место версии; build_release.py читает отсюда
 MAX_COLUMNS = 4
 DONATE_CLOUDTIPS = "https://pay.cloudtips.ru/p/0020c36e"
 DONATE_PAYPAL = "https://paypal.me/jowi76"
@@ -63,6 +64,10 @@ TR = {
     "ph_market": "рынок", "ph_none": "нет", "ph_auto": "авто", "ph_dash": "—",
     "btn_calc": "Расчёт", "btn_info": "Инфо",
     "sp": "Спред", "acc_line": "Акк.: {login}   Баланс: {bal} {cur}",
+    "tip_spread_lbl": "Текущий спред (ask − bid). Цвет после «Расчёта»: "
+                      "серый — норма; жёлтый — спред ≥{w}% SL-дистанции "
+                      "плана, посмотреть и подумать; красный — ≥{b}%, "
+                      "торговать не стоит. Пороги — в tradepilot.ini.",
     "demo_mode": "MetaTrader5 не установлен — демо-режим UI",
     "mt5_init_fail": "MT5 initialize failed: {err}",
     "sym_info_none": "symbol_info({name}) → None",
@@ -120,6 +125,8 @@ TR = {
     "pv_rr_max": "RR 1:{rr} (макс. 1:{m}) → профит ≈ ${profit}",
     "ph_lot_auto": "авто {v}",
     "warn_low_rr": "RR 1:{rr} ниже минимума 1:{min} — профит мал против риска",
+    "warn_spread_vs_tp": "спред = {pct}% дистанции до ближайшего TP — "
+                         "вход дорогой, профит съедается",
     "warn_high_risk":
         "риск ${risk} = {pct}% от баланса — выше порога {limit}% "
         "(рекомендация 0.3–2%)",
@@ -216,6 +223,10 @@ hedging-счетах (уточните тип счёта у брокера).</p>
     "ph_market": "market", "ph_none": "none", "ph_auto": "auto", "ph_dash": "—",
     "btn_calc": "Calculate", "btn_info": "Info",
     "sp": "Spread", "acc_line": "Acc.: {login}   Balance: {bal} {cur}",
+    "tip_spread_lbl": "Current spread (ask − bid). Color after Calculate: "
+                      "grey — normal; yellow — spread ≥{w}% of the plan's "
+                      "SL distance, take a closer look; red — ≥{b}%, "
+                      "better not to trade. Thresholds in tradepilot.ini.",
     "demo_mode": "MetaTrader5 not installed — UI demo mode",
     "mt5_init_fail": "MT5 initialize failed: {err}",
     "sym_info_none": "symbol_info({name}) → None",
@@ -272,6 +283,8 @@ hedging-счетах (уточните тип счёта у брокера).</p>
     "pv_rr_max": "RR 1:{rr} (max 1:{m}) → profit ≈ ${profit}",
     "ph_lot_auto": "auto {v}",
     "warn_low_rr": "RR 1:{rr} below minimum 1:{min} — profit small vs risk",
+    "warn_spread_vs_tp": "spread = {pct}% of the distance to the nearest TP "
+                         "— expensive entry, profit gets eaten",
     "warn_high_risk":
         "risk ${risk} = {pct}% of balance — above the {limit}% threshold "
         "(recommended 0.3–2%)",
@@ -678,6 +691,10 @@ class TradeColumn(QWidget):
                 x.setToolTip(t("tip_del_tp"))
         self.spread_adj_chk.setText(t("chk_spread_adj"))
         self.spread_adj_chk.setToolTip(t("tip_spread_adj"))
+        self.spread_lbl.setToolTip(t(
+            "tip_spread_lbl",
+            w=self.app.spread_warn_pct() or "—",
+            b=self.app.spread_bad_pct() or "—"))
         self.calc_btn.setText(t("btn_calc"))
         self.symbol_box.setToolTip(t("tip_symbol"))
         self.risk_edit.setToolTip(t("tip_risk"))
@@ -702,6 +719,7 @@ class TradeColumn(QWidget):
     # ── символ ────────────────────────────────────────────────────────────
     def on_symbol_changed(self, name: str) -> None:
         self.snap = None
+        self._spread_ref_sl = None
         if mt5 is None or not name:
             return
         if name not in self.app.symbols_all:
@@ -791,8 +809,24 @@ class TradeColumn(QWidget):
         self._ask = Decimal(str(t.ask))
         self.sell_btn.setText(f"SELL\n{t.bid:.{digits}f}")
         self.buy_btn.setText(f"BUY\n{t.ask:.{digits}f}")
-        self.spread_lbl.setText(
-            f"{self.app.tr('sp')}: {self._ask - self._bid}")
+        spread = self._ask - self._bid
+        txt = f"{self.app.tr('sp')}: {spread}"
+        color, weight = "#8b8e98", "normal"
+        # Окраска после Расчёта: спред в % от SL-дистанции последнего
+        # показанного плана (живёт с тиками до следующего Расчёта/символа).
+        sl_d = getattr(self, "_spread_ref_sl", None)
+        if sl_d:
+            pct = core.pct_of(spread, sl_d)
+            if pct is not None:
+                bad = self.app.spread_bad_pct()
+                warn = self.app.spread_warn_pct()
+                if bad is not None and pct >= bad:
+                    color, weight = "#e05252", "bold"
+                elif warn is not None and pct >= warn:
+                    color, weight = "#e0b252", "bold"
+        self.spread_lbl.setText(txt)
+        self.spread_lbl.setStyleSheet(
+            f"color:{color}; font-size:11px; font-weight:{weight};")
         # аккаунт-строка — только в первой колонке
         if self.app.columns and self.app.columns[0] is self:
             self.acc_lbl.setText(self.app.acc_text())
@@ -894,7 +928,7 @@ class TradeColumn(QWidget):
             mr = app.min_rr()
             if rr is not None and mr is not None and rr < mr:
                 warns.append(("low_rr", {"rr": rr, "min": mr}))
-            return core.PanelPlan(
+            return self._post_plan(core.PanelPlan(
                 direction=plan.direction, entry_price=plan.entry_price,
                 is_pending=plan.is_pending, pending_kind=plan.pending_kind,
                 sl_price=sl, sl_distance=dist,
@@ -903,8 +937,8 @@ class TradeColumn(QWidget):
                 risk_effective=risk_eff,
                 profit_effective=profit_eff, rr=rr, rr_max=rr_max,
                 warnings=warns,
-            )
-        return core.build_panel_plan(
+            ))
+        return self._post_plan(core.build_panel_plan(
             direction=direction, snap=self.snap,
             bid=self._bid, ask=self._ask,
             risk_usd=risk, entry=entry, sl=sl, tps=tps,
@@ -913,7 +947,27 @@ class TradeColumn(QWidget):
             levels_warn_pct=app.levels_warn_pct(),
             min_rr=app.min_rr(),
             commission_per_lot=self._commission,
-        )
+        ))
+
+    def _post_plan(self, plan):
+        """UI-достройка плана: warning «спред дорог против ближайшего TP»
+        (spread_tp_warn_pct из ini). Метрика от СЫРОГО текущего спреда —
+        это стоимость входа, независимо от галки поправки. Warning в
+        warnings ⇒ окно подтверждения перед отправкой обязательно."""
+        if isinstance(plan, core.PanelReject):
+            return plan
+        thr = self.app.spread_tp_warn_pct()
+        if thr is None or self._bid is None:
+            return plan
+        spread = self._ask - self._bid
+        tp_dists = [abs(plan.entry_price - s.tp)
+                    for s in plan.subs if s.tp is not None]
+        if spread > 0 and tp_dists and min(tp_dists) > 0:
+            pct = core.pct_of(spread, min(tp_dists))
+            if pct is not None and pct >= thr:
+                plan.warnings.append(
+                    ("spread_vs_tp", {"pct": core.trim_num(pct)}))
+        return plan
 
     def _high_risk_warn(self, res: core.PanelPlan) -> Optional[dict]:
         """Params для warn_high_risk, если риск плана превышает
@@ -993,6 +1047,10 @@ class TradeColumn(QWidget):
             self._sl_autofill_value = core.trim_num(res_sell.sl_price)
             self.sl_edit.setText(str(self._sl_autofill_value))
         res = res_buy if buy_ok else res_sell
+        # Референс для окраски строки «Спред»: SL-дистанция показанного
+        # плана; оба направления невалидны → окраска гаснет.
+        self._spread_ref_sl = None if isinstance(res, core.PanelReject) \
+            else res.sl_distance
         if isinstance(res, core.PanelReject):
             self._mark_dropped_tps(None)
             self.result.setPlainText(
@@ -1119,11 +1177,25 @@ class TradeColumn(QWidget):
             lines.append(f"⚠ {app.warn_text(w)}")
         if need_confirm:
             _play_sound("warn")
-            btn = QMessageBox.question(
-                self, app.tr("confirm_title"),
-                "\n".join(lines) + "\n\n" + app.tr("confirm_open"),
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-            if btn != QMessageBox.Yes:
+            # Критичные строки (⚠) — красным и НАВЕРХ: чтобы плохой RR или
+            # дорогой спред не тонули в середине плана (реальный кейс).
+            crit = [ln for ln in lines if ln.startswith("⚠")]
+            rest = [ln for ln in lines if not ln.startswith("⚠")]
+            body = "".join(
+                f'<div style="color:#e05252;font-weight:bold">'
+                f"{_html.escape(ln)}</div>" for ln in crit)
+            if crit:
+                body += "<div style=\'margin-top:6px\'></div>"
+            body += "<br>".join(_html.escape(ln) for ln in rest)
+            body += "<br><br>" + _html.escape(app.tr("confirm_open"))
+            box = QMessageBox(self)
+            box.setWindowTitle(app.tr("confirm_title"))
+            box.setIcon(QMessageBox.Question)
+            box.setTextFormat(Qt.RichText)
+            box.setText(body)
+            box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+            box.setDefaultButton(QMessageBox.No)
+            if box.exec() != QMessageBox.Yes:
                 return
             # Пересбор ПОСЛЕ подтверждения: пока диалог был открыт, цены и
             # спред ушли (тик-таймер работает и под модальным окном) —
@@ -1282,6 +1354,27 @@ class Panel(QWidget):
 
     def risk_warn_pct(self) -> Optional[Decimal]:
         raw = self.cfg.get("ui", "risk_warn_pct", fallback="5").strip()
+        try:
+            v = Decimal(raw)
+        except Exception:
+            return None
+        return v if v > 0 else None
+
+    def spread_warn_pct(self) -> Optional[Decimal]:
+        """Порог «жёлтого» спреда, % от SL-дистанции плана. Дефолт 20:
+        штатный спред при ATR-стопе (~10% на золоте) краситься не должен."""
+        return self._cfg_dec("spread_warn_pct", "20")
+
+    def spread_bad_pct(self) -> Optional[Decimal]:
+        """Порог «красного» спреда, % от SL-дистанции плана."""
+        return self._cfg_dec("spread_bad_pct", "40")
+
+    def spread_tp_warn_pct(self) -> Optional[Decimal]:
+        """Порог warning «спред дорог против ближайшего TP», %."""
+        return self._cfg_dec("spread_tp_warn_pct", "50")
+
+    def _cfg_dec(self, key: str, fallback: str) -> Optional[Decimal]:
+        raw = self.cfg.get("ui", key, fallback=fallback).strip()
         try:
             v = Decimal(raw)
         except Exception:
